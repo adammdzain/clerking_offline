@@ -75,6 +75,9 @@ def build_helper_zip():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     # -j: flat zip, -X: no Mac extra attributes, -D: no directory entries
     subprocess.run(["zip", "-q", "-j", "-X", "-D", "-P", password, out] + [os.path.join(HELPER_DIR, n) for n in names], check=True)
+    # the installed helper's order picker reads this to offer an update
+    with open(os.path.join(DIST, "downloads", "pc-helper-version.txt"), "w", encoding="ascii") as fh:
+        fh.write(ps_ver + "\n")
     return f"{HELPER_ZIP} ({len(names)} files, helper {ps_ver})"
 
 

@@ -547,7 +547,10 @@ async function ehisRequest(kind, btn, idleText, onData, onTimeout) {
       done = true;
       try { await navigator.clipboard.writeText(''); } catch (err) { /* the helper clears it after 60 s anyway */ }
       if (m[1] === 'ERR') showToast('eHIS: ' + d.error, 6000);
-      else if (m[1] === ({ get: 'DEMO', labs: 'LABS', ver: 'VER' })[kind]) onData(d);
+      else if (m[1] === ({ get: 'DEMO', labs: 'LABS', ver: 'VER' })[kind]) {
+        if (m[1] !== 'VER') checkHelperVersionFromAnswer(d);   // VER: the PC helper page reports it itself
+        onData(d);
+      }
     }
     if (!done && onTimeout) onTimeout();
     else if (!done) showToast('No answer from eHIS. Is the PC helper installed on this PC (eHIS > PC helper) and a patient chart open?', 7000);

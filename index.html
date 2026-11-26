@@ -3753,7 +3753,7 @@
         <button type="button" class="btn-secondary forms-menu-btn" id="ehisMenuBtn" aria-haspopup="true" aria-expanded="false" data-on-click="toggleFormsMenu" data-args='[{"event": true}]'><span>eHIS</span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
         <div class="forms-menu-list" role="menu">
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openEhis" data-args='[]' title="Logs in to eHIS on this PC and opens the ED patient list (needs the PC helper)"><span>Open eHIS</span></button>
-          <button type="button" role="menuitem" class="btn-secondary" data-on-click="orderBloods" data-args='[]' title="Order set picker for the eHIS chart open on this PC: ticks the tests and stops on Place Order for you to Record (needs the PC helper)"><span>Order bloods</span></button>
+          <button type="button" role="menuitem" class="btn-secondary" data-on-click="orderBloods" data-args='[]' title="Order set picker on this PC: ticks the tests in the open eHIS chart and stops on Place Order, or (background option) orders, records collection and dispatch by itself (needs the PC helper)"><span>Order bloods</span></button>
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openPcHelperModal" data-args='[]'><span>PC helper (install)</span></button>
         </div>
       </div>
@@ -5971,6 +5971,8 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
         <div class="form-card">
           <div class="form-card-title"><span>Order bloods</span></div>
           <p style="margin:0; font-size:12.5px; line-height:1.5;">Open the patient's chart in eHIS, then click <b>eHIS</b> &gt; <b>Order bloods</b> (top right). Pick sets and tests in the window that opens on the PC; it ticks them in eHIS and stops on the <b>Place Order</b> screen with priority URGENT. Check the lines and click <b>Record</b> yourself. Order sets: <code>ehis-order-sets.txt</code> in <code>%USERPROFILE%\ehis-login</code> (Notepad).</p>
+          <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;"><b>Samples already taken?</b> Tick <b>In the background</b> in the same window (the Patient ID comes from ED Doc or the open chart). It places the URGENT order, then records <b>Collection</b> and <b>Dispatch</b> (By Hand, now, under your eHIS login) in a hidden eHIS window and shows a message when done. No chart needs to be open, only the eHIS main window logged in.</p>
+          <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;">Updates: the order window and ED Doc tell you when this PC's helper is out of date. Download the installer above, extract it and double-click Setup, then Update.</p>
         </div>
       </div>
       <div class="modal-footer">

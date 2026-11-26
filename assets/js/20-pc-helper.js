@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.11.25.2';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.11.27.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';
@@ -46,9 +46,20 @@ function openPcHelperSetup() {
   showToast('Opening Setup on this PC... (needs the PC helper, version 2026.11.25.2 or newer)', 5000);
 }
 
+// Sends the patient's eHIS ID when ED Doc has one, so the picker's background option
+// (order + Record Collection + Dispatch, hidden) needs no typing.
 function orderBloods() {
-  window.location.href = 'eddoc-ehis://order';
-  showToast('Opening the order picker on this PC... (needs the PC helper and an open eHIS chart)', 5000);
+  const id = (document.getElementById('patientHospitalID')?.value || '').trim().toUpperCase();
+  window.location.href = /^[A-Z]{2}\d{6,10}$/.test(id) ? 'eddoc-ehis://order/' + id : 'eddoc-ehis://order';
+  showToast('Opening the order picker on this PC... (needs the PC helper)', 5000);
+}
+
+// Every Get from eHIS / Get labs answer carries the helper's version (none before 2026.11.27.1).
+let pcHelperOutdatedShown = false;
+function checkHelperVersionFromAnswer(d) {
+  if (pcHelperOutdatedShown || d.helper === EHIS_HELPER_VERSION) return;
+  pcHelperOutdatedShown = true;
+  showToast(`The PC helper on this PC is out of date (${d.helper || 'older version'}; current ${EHIS_HELPER_VERSION}). Update it: eHIS > PC helper.`, 9000);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
