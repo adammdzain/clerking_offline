@@ -10,7 +10,7 @@ assert.ok(toasts[0].includes('out of date'));
 ctx.chk({ helper: '2026.11.25.2' });   assert.strictEqual(toasts.length, 1, 'only once per page load');
 // a helper NEWER than the page (stale cached tab) is not "out of date"
 vm.runInContext('pcHelperOutdatedShown = false', ctx);
-ctx.chk({ helper: '2026.12.1.1' });    assert.strictEqual(toasts.length, 1, 'newer helper: no toast');
+ctx.chk({ helper: '2026.12.31.1' });    assert.strictEqual(toasts.length, 1, 'newer helper: no toast');
 ctx.chk({ helper: '2027.1.1.1' });     assert.strictEqual(toasts.length, 1, 'newer year: no toast');
 ctx.chk({ helper: '2026.11.27.0' });   assert.strictEqual(toasts.length, 2, 'older counter: toast');
 // the warning keeps an import message that is already showing
