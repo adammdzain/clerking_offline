@@ -548,8 +548,10 @@ async function ehisRequest(kind, btn, idleText, onData, onTimeout) {
       try { await navigator.clipboard.writeText(''); } catch (err) { /* the helper clears it after 60 s anyway */ }
       if (m[1] === 'ERR') showToast('eHIS: ' + d.error, 6000);
       else if (m[1] === ({ get: 'DEMO', labs: 'LABS', ver: 'VER' })[kind]) {
-        if (m[1] !== 'VER') checkHelperVersionFromAnswer(d);   // VER: the PC helper page reports it itself
         onData(d);
+        // After onData: its own toast ("Imported from eHIS..." / "N results added") would otherwise
+        // replace the warning at once. VER: the PC helper page reports the version itself.
+        if (m[1] !== 'VER') checkHelperVersionFromAnswer(d);
       }
     }
     if (!done && onTimeout) onTimeout();

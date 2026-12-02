@@ -55,11 +55,27 @@ function orderBloods() {
 }
 
 // Every Get from eHIS / Get labs answer carries the helper's version (none before 2026.11.27.1).
+// Versions are dates plus a counter ("2026.11.27.1"): compare part by part as numbers.
+// Negative when a is older than b; a missing version counts as older than any.
+function compareHelperVersions(a, b) {
+  if (!a) return b ? -1 : 0;
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
+
+// Warns only when the helper is OLDER than this page expects; a newer helper (a cached ED Doc
+// tab older than the helper) is fine. Keeps the import message that is already showing.
 let pcHelperOutdatedShown = false;
 function checkHelperVersionFromAnswer(d) {
-  if (pcHelperOutdatedShown || d.helper === EHIS_HELPER_VERSION) return;
+  if (pcHelperOutdatedShown || compareHelperVersions(d.helper, EHIS_HELPER_VERSION) >= 0) return;
   pcHelperOutdatedShown = true;
-  showToast(`The PC helper on this PC is out of date (${d.helper || 'older version'}; current ${EHIS_HELPER_VERSION}). Update it: eHIS > PC helper.`, 9000);
+  const toast = document.getElementById('toast');
+  const shown = toast && toast.classList.contains('show') ? toast.textContent.trim() + ' ' : '';
+  showToast(`${shown}The PC helper on this PC is out of date (${d.helper || 'older version'}; current ${EHIS_HELPER_VERSION}). Update it: eHIS > PC helper.`, 9000);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

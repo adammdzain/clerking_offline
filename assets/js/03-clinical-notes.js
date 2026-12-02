@@ -1180,8 +1180,10 @@ function chipTokens(value) {
 }
 
 // Text-box fields hold one item per line, numbered "1. ..."; the numbers are not part of the item.
+// A number counts as list numbering only when a space (or the line end) follows its "." or ")",
+// so a dose such as "0.9% NaCl" or "1.5L IV NS" is never cut to "9% NaCl" / "5L IV NS".
 function lineTokens(value) {
-  return value.split('\n').map(s => s.replace(/^\s*\d+\s*[.)]\s*/, '').trim()).filter(Boolean);
+  return value.split('\n').map(s => s.replace(/^\s*\d+\s*[.)](?:\s+|$)/, '').trim()).filter(Boolean);
 }
 
 function toggleSingleChip(btn, inputId) {

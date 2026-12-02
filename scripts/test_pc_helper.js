@@ -8,9 +8,26 @@ ctx.chk({ helper: ctx.V });            assert.strictEqual(toasts.length, 0, 'cur
 ctx.chk({});                           assert.strictEqual(toasts.length, 1, 'no helper field (pre-2026.11.27.1): toast');
 assert.ok(toasts[0].includes('out of date'));
 ctx.chk({ helper: '2026.11.25.2' });   assert.strictEqual(toasts.length, 1, 'only once per page load');
+// a helper NEWER than the page (stale cached tab) is not "out of date"
+vm.runInContext('pcHelperOutdatedShown = false', ctx);
+ctx.chk({ helper: '2026.12.1.1' });    assert.strictEqual(toasts.length, 1, 'newer helper: no toast');
+ctx.chk({ helper: '2027.1.1.1' });     assert.strictEqual(toasts.length, 1, 'newer year: no toast');
+ctx.chk({ helper: '2026.11.27.0' });   assert.strictEqual(toasts.length, 2, 'older counter: toast');
+// the warning keeps an import message that is already showing
+vm.runInContext('pcHelperOutdatedShown = false', ctx);
+ctx.document.getElementById = (id) => id === 'toast' ? { textContent: 'Imported from eHIS: A (B).', classList: { contains: () => true } } : null;
+ctx.chk({});
+assert.ok(toasts[2].startsWith('Imported from eHIS: A (B). The PC helper'), 'import message kept: ' + toasts[2]);
 // Order bloods passes the eHIS patient ID only when it looks like one
 ctx.document.getElementById = () => ({ value: ' ld00368324 ' }); vm.runInContext('orderBloods()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order/LD00368324');
 ctx.document.getElementById = () => ({ value: 'RN 12/26' }); vm.runInContext('orderBloods()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
+// Plan numbering: "1. " is stripped, a leading decimal dose is not (0.9% must not become 9%)
+const notes = fs.readFileSync(__dirname + '/../assets/js/03-clinical-notes.js', 'utf8');
+const lt = notes.slice(notes.indexOf('function lineTokens('), notes.indexOf('function toggleSingleChip('));
+vm.runInContext(lt + ';this.lt=lineTokens;', ctx);
+assert.deepStrictEqual(Array.from(ctx.lt('0.9% NaCl 1 pint\n1.5L IV NS\n0.5mg IM adrenaline\n2. NBM\n3) IV PCM 1g\n4.\n10. CBD')),
+  ['0.9% NaCl 1 pint', '1.5L IV NS', '0.5mg IM adrenaline', 'NBM', 'IV PCM 1g', 'CBD']);
+assert.deepStrictEqual(Array.from(ctx.lt('1. 0.9% NaCl')), ['0.9% NaCl']);
 console.log('pc-helper checks OK');
