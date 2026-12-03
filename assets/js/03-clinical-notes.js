@@ -1320,13 +1320,14 @@ function clearDocArea() {
 }
 
 // Wipe all patient-related data from this device (keeps clinician profile & theme)
-function wipePatientData() {
+async function wipePatientData() {
   if (!confirm('Wipe ALL patient data from this device?\n\nThis clears the note, saved draft and every form field. Your hospital/doctor profile and theme are kept.')) return;
   // Stop saving first: the reload below would otherwise save the fields again on its way out.
   window.edDocPersistenceOff = true;
   wipeDraftStorage();
   if (typeof wipeSessionStorage === 'function') wipeSessionStorage();
   if (typeof wipeSerialCharts === 'function') wipeSerialCharts();
+  if (typeof wipeResultsTracker === 'function') await Promise.race([wipeResultsTracker(), new Promise(r => setTimeout(r, 3000))]);
   try {
     Object.keys(sessionStorage).forEach(k => sessionStorage.removeItem(k));
   } catch (e) {}

@@ -42,6 +42,7 @@ const CORE_ASSETS = [
   './assets/js/18-nnj.js',
   './assets/js/19-form-serial.js',
   './assets/js/20-pc-helper.js',
+  './assets/js/21-results-watch.js',
   './assets/fonts/hanken-grotesk-latin-wght-normal.woff2',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -223,4 +224,22 @@ self.addEventListener('fetch', (event) => {
       fetch(request).catch(async () => (await caches.match(cacheKey(CORE_ASSETS[0]))) || Response.error())
     );
   }
+});
+// Results tracker: the relay sends an EMPTY push when the work PC finds new results, so the
+// notification says nothing about patients (it shows on the lock screen). Tapping it opens ED Doc's tracker.
+self.addEventListener('push', (event) => {
+  event.waitUntil(self.registration.showNotification('ED Doc', {
+    body: 'New results for your tracked patients', tag: 'eddoc-results', renotify: true,
+    icon: './assets/icon-192.png', badge: './assets/icon-192.png',
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const tab = open.find(c => c.url.startsWith(SCOPE_URL.href));
+    if (tab) { await tab.focus(); tab.postMessage({ type: 'OPEN_RESULTS' }); }
+    else await self.clients.openWindow(SCOPE_URL.href + '#results');
+  })());
 });

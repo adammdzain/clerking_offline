@@ -39,6 +39,8 @@
     'addSerialColumn', 'clearSerialPatient', 'closeSerialModal', 'downloadSerialPdf', 'getSerialLabs',
     'openOrShareSerialPdf', 'openSerialModal', 'printSerialPdf', 'refreshSerialPreview',
     'toggleSerialMobileView', 'openEhis', 'orderBloods', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
+    'openResultsWatchModal', 'closeResultsWatchModal', 'rwAddTyped', 'rwAddCurrent', 'rwRemove', 'rwMarkSeen',
+    'rwSetUpPc', 'rwStopPc', 'rwShowQr', 'rwUnpair', 'rwEnablePush',
     // schema_editor.html and schema-editor.js
     'addChips', 'addChipGroup', 'renameChipGroup', 'moveChipGroup', 'deleteChipGroup', 'chooseSetupFile', 'closeAddModal', 'closeChipModal', 'deleteChip', 'deleteField',
     'deleteSubmenu', 'downloadTemplatesFile', 'loadSetupFile', 'moveChip', 'moveField',

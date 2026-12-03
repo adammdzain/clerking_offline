@@ -1,0 +1,9 @@
+# Cloudflare Pages config for the eddoc project: only the KV store the Results tracker relay
+# (functions/api/relay.js) uses. Deploy from the repo root so functions/ is picked up.
+name = "eddoc"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "RELAY"
+id = "b2728927d5a544e7882be60424c3de7e"

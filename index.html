@@ -3040,6 +3040,11 @@
       html[data-theme] body #notesPrintPages { background: #fff !important; color: #000 !important; }
     }
   </style>
+  <style id="results-watch">
+    .rw-badge { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:#dc2626; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; }
+    .rw-badge[hidden] { display:none; }
+    .rw-row { display:flex; flex-direction:row; gap:8px; align-items:center; padding:10px; margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
+  </style>
   <style id="case-board">
     /* =======================================================
        CASE BOARD LAYOUT  (loaded after the minimal layer)
@@ -3750,11 +3755,12 @@
     </div>
     <div class="button-row" style="margin-top:0">
       <div class="forms-menu header-ehis" id="ehisMenu">
-        <button type="button" class="btn-secondary forms-menu-btn" id="ehisMenuBtn" aria-haspopup="true" aria-expanded="false" data-on-click="toggleFormsMenu" data-args='[{"event": true}]'><span>eHIS</span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button type="button" class="btn-secondary forms-menu-btn" id="ehisMenuBtn" aria-haspopup="true" aria-expanded="false" data-on-click="toggleFormsMenu" data-args='[{"event": true}]'><span>eHIS</span><span class="rw-badge" id="rwBadge" hidden></span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
         <div class="forms-menu-list" role="menu">
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openEhis" data-args='[]' title="Logs in to eHIS on this PC and opens the ED patient list (needs the PC helper)"><span>Open eHIS</span></button>
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="orderBloods" data-args='[]' title="Order set picker on this PC: ticks the tests in the open eHIS chart and stops on Place Order, or (background option) orders, records collection and dispatch by itself (needs the PC helper)"><span>Order bloods</span></button>
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openPcHelperModal" data-args='[]'><span>PC helper (install)</span></button>
+          <button type="button" role="menuitem" class="btn-secondary" data-on-click="openResultsWatchModal" data-args='[]' title="New eHIS results for the patients you track, here and on your phone"><span>Results tracker</span><span class="rw-badge" id="rwMenuBadge" hidden></span></button>
         </div>
       </div>
       <div class="forms-menu" id="formsMenu">
@@ -5938,6 +5944,54 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <!-- =======================================================
        PC HELPER (INSTALL) MODAL
        ======================================================= -->
+  <div id="resultsWatchModal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:640px; height:auto; max-height:94vh;">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Results tracker</h2>
+          <p>New eHIS results for your patients, on the work PC and on your phone</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closeResultsWatchModal" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
+        <div class="form-card" id="rwUnpairedBox">
+          <div class="form-card-title"><span>Set up</span></div>
+          <p style="font-size:13px; margin:0 0 8px;">On a work PC with the PC helper: press Set up on this PC. That PC then checks your tracked patients' eHIS results every 5 minutes. Then pair your phone with the QR code shown here.</p>
+          <button type="button" class="btn-bt105" data-on-click="rwSetUpPc" data-args='[{"this": true}]'><span>Set up on this PC</span></button>
+        </div>
+        <div id="rwPairedBox" hidden>
+          <div class="form-card">
+            <div class="form-card-title"><span>Patients</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+              <input type="text" id="rwLd" placeholder="LD00123456" autocomplete="off" style="flex:1 1 120px;" aria-label="eHIS patient ID">
+              <input type="text" id="rwLabel" placeholder="Name or bed (optional)" autocomplete="off" style="flex:2 1 160px;" aria-label="Label">
+              <button type="button" class="btn-secondary" data-on-click="rwAddTyped" data-args='[]'><span>Add</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwAddCurrent" data-args='[]' title="Adds the patient in Patient Demographic"><span>Add current patient</span></button>
+            </div>
+            <div id="rwList"></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='[]'><span>Mark all seen</span></button>
+              <span id="rwStatus" style="font-size:12px;"></span>
+            </div>
+            <p id="rwPcLine" style="font-size:12px; margin:8px 0 0;"></p>
+          </div>
+          <div class="form-card">
+            <div class="form-card-title"><span>This device</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" id="rwPushBtn" data-on-click="rwEnablePush" data-args='[]'><span>Turn on notifications</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwShowQr" data-args='[]'><span>Pair a phone (QR)</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwSetUpPc" data-args='[{"this": true}]'><span>Set up on this PC</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwStopPc" data-args='[{"this": true}]'><span>Stop on this PC</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwUnpair" data-args='[]'><span>Forget on this device</span></button>
+            </div>
+            <div id="rwQr" hidden style="margin-top:10px; max-width:260px;"></div>
+            <p style="font-size:12px; margin:8px 0 0;">Only result times and panel names leave the PC, encrypted with a key only your paired devices hold. Notifications only say "new results".</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="pcHelperModal" class="modal-backdrop">
     <div class="modal-dialog" style="max-width:640px; height:auto; max-height:94vh;">
       <div class="modal-header">
@@ -6078,6 +6132,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <script src="./assets/js/15-form-fisioterapi.js"></script>
   <script src="./assets/js/19-form-serial.js"></script>
   <script src="./assets/js/20-pc-helper.js"></script>
+  <script src="./assets/js/21-results-watch.js"></script>
   <script src="./assets/js/16-case-board.js"></script>
   <script src="./assets/js/17-session-restore.js"></script>
 </body>
