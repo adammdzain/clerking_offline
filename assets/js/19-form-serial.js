@@ -103,38 +103,84 @@ function parseSerialRows(rows, now) {
     if (!parts.has(id)) parts.set(id, { at, key: hit.key, p: {} });
     parts.get(id).p[hit.part] = value;
   }
-  const results = [...parts.values()].map(({ at, key, p }) => {
+  // eHIS can list the halves of one result under different times (Albumin 05:31, Globulin 05:26):
+  // a lone half joins the other half of the same test within 2 h, at the earlier time.
+  const list = [...parts.values()].sort((a, b) => a.at.localeCompare(b.at));
+  for (const x of list) {
+    const half = Object.keys(x.p);
+    if (x.gone || half.length !== 1 || !half[0]) continue;
+    const y = list.find(o => o !== x && !o.gone && o.key === x.key && !(half[0] in o.p) &&
+      Math.abs(serialParse(o.at) - serialParse(x.at)) <= 2 * 3600 * 1000);
+    if (y) { Object.assign(x.p, y.p); y.gone = true; x.also = (x.also || []).concat(y.at); }
+  }
+  const results = list.filter(x => !x.gone).map(({ at, key, p, also }) => {
     let value = p[''] || '';
     if (key === 'NEU' || key === 'LYMP') value = p.abs && p.pct ? `${p.abs} (${p.pct}%)` : (p.abs || (p.pct ? p.pct + '%' : ''));
     if (key === 'ALBGLO') value = `${p.a || ''}/${p.b || ''}`;
-    return { at, key, value };
+    return also ? { at, key, value, also } : { at, key, value };
   });
   return { results, others };
 }
 
 // Place results into columns. A result joins the first column that started at most 24 h
 // before it and has no value for that test yet; a repeat of the same test opens a new
-// column (with the repeat's own date/time on top). Already imported results are skipped.
+// column (with the repeat's own date/time on top). Results sharing a `draw` id (one blood
+// gas) move as one: all into a column lacking every one of them. Already imported results are skipped.
 function mergeSerialResults(cols, results) {
   let added = 0, skipped = 0;
-  const sorted = [...results].sort((a, b) => a.at.localeCompare(b.at));
-  for (const r of sorted) {
-    if (cols.some(c => c.src && c.src[r.key] === r.at)) { skipped++; continue; }
-    const t = serialParse(r.at);
+  const draws = new Map(), emptied = new Set();
+  for (const r of [...results].sort((a, b) => a.at.localeCompare(b.at))) {
+    // halves imported apart by an older build ("/36" and "37/"): drop the stray half, then
+    // the result whose time is already on the chart is refreshed instead of skipped.
+    // Only imported cells (src set) are touched; typed ones have no src.
+    for (const a of r.also || []) for (const c of cols) {
+      if (c.src && c.src[r.key] === a) { delete c.cells[r.key]; delete c.src[r.key]; emptied.add(c); }
+    }
+    const had = cols.find(c => c.src && c.src[r.key] === r.at);
+    if (had) {
+      if (had.cells[r.key] !== r.value && r.also) { had.cells[r.key] = r.value; added++; } else skipped++;
+      continue;
+    }
+    const id = r.draw || r.at + '|' + r.key;
+    if (!draws.has(id)) draws.set(id, []);
+    draws.get(id).push(r);
+  }
+  for (const rs of draws.values()) {
+    const at = rs[0].at;
+    const t = serialParse(at);
     let col = cols.find(c => {
       const s = serialParse(c.at);
-      return s && t >= s && t - s < 24 * 3600 * 1000 && !c.cells[r.key];
+      return s && t >= s && t - s < 24 * 3600 * 1000 && rs.every(r => !c.cells[r.key]);
     });
     if (!col) {
-      col = { at: r.at, date: serialDateText(r.at), time: serialTimeText(r.at), cells: {}, src: {} };
+      col = { at, date: serialDateText(at), time: serialTimeText(at), cells: {}, src: {} };
       cols.push(col);
     }
-    col.cells[r.key] = r.value;
-    col.src[r.key] = r.at;
-    added++;
+    for (const r of rs) { col.cells[r.key] = r.value; col.src[r.key] = at; added++; }
   }
+  for (const c of emptied) if (!Object.keys(c.cells).length) cols.splice(cols.indexOf(c), 1);   // held only the stray half
   cols.sort((a, b) => (a.at || '').localeCompare(b.at || ''));
   return { added, skipped };
+}
+
+// GEMweb blood gases from the helper: [{at, src: VENOUS|ARTERIAL, pid, name, v: {PH, PCO2, ...}}].
+// Staff key the RN as LD00361234, LD361234 or 361234, so IDs are compared as digits without
+// leading zeros; anything else (other numbers, blank IDs) is not this patient's and is dropped.
+const SERIAL_GAS = [['PH', 'BGPH'], ['PCO2', 'PCO2'], ['PO2', 'PO2'], ['HCO3-(C)', 'HCO3'], ['GLU', 'BGGLU'], ['LAC', 'LAC']];
+function gemIdDigits(id) { return String(id || '').trim().replace(/^[A-Za-z]+/, '').replace(/^0+/, ''); }
+function parseGemGases(gas, rn) {
+  const want = gemIdDigits(rn), results = [], who = new Set();
+  let count = 0;
+  for (const g of Array.isArray(gas) ? gas : []) {
+    if (!g || !want || gemIdDigits(g.pid) !== want || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(g.at || '')) continue;
+    const draw = 'gas|' + g.at;
+    const vals = SERIAL_GAS.filter(([n]) => g.v && g.v[n]).map(([n, key]) => ({ at: g.at, key, value: String(g.v[n]), draw }));
+    if (!vals.length) continue;
+    count++;
+    who.add(`${g.pid} ${g.name || ''}`.trim());
+    results.push({ at: g.at, key: 'BGTIME', value: serialTimeText(g.at) + (/arterial/i.test(g.src || '') ? ' ABG' : ''), draw }, ...vals);
+  }
+  return { results, count, who: [...who] };
 }
 
 // ---- Storage: one record per patient RN, dropped 72 hours after its last change ----
@@ -302,7 +348,7 @@ function clearSerialPatient() {
 }
 
 function getSerialLabs() {
-  return ehisRequest('labs', document.getElementById('btnSerialLabs'), 'Get labs from eHIS', applyEhisLabs);
+  return ehisRequest('labs', document.getElementById('btnSerialLabs'), 'Get Ix from eHIS/Gemweb', applyEhisLabs);
 }
 
 // Results always belong to the chart they came from: the eHIS patient (name, IC, RN)
@@ -316,15 +362,19 @@ function applyEhisLabs(d) {
   serialState.name = d.name || serialState.name;
   serialState.ic = d.nric || d.altId || serialState.ic;
   const { results, others } = parseSerialRows(d.rows, d.now);
-  const { added, skipped } = mergeSerialResults(serialState.cols, results);
+  const gas = parseGemGases(d.gas, rn);
+  const { added, skipped } = mergeSerialResults(serialState.cols, results.concat(gas.results));
   const seen = new Set((serialState.others || []).map(o => o.at + '|' + o.label));
   serialState.others = (serialState.others || []).concat(others.filter(o => !seen.has(o.at + '|' + o.label)));
   saveSerialChart();
   renderSerialForm();
   refreshSerialPreview();
-  showToast(results.length || others.length
+  // the GEMweb name is shown so a wrong-patient match (same digits) is easy to spot
+  const gasNote = d.gasError ? ` Blood gas: ${d.gasError}`
+    : gas.count ? ` Blood gas: ${gas.count} from GEMweb (${gas.who.join('; ')}).` : '';
+  showToast((results.length || others.length || gas.count
     ? `${d.name || rn}: ${added} result${added === 1 ? '' : 's'} added${skipped ? `, ${skipped} already on the chart` : ''}.`
-    : `${d.name || rn}: no lab results in the last 24 hours.`, 5000);
+    : `${d.name || rn}: no lab results in the last 24 hours.`) + gasNote, gasNote ? 9000 : 5000);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
