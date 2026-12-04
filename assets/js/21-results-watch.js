@@ -29,9 +29,12 @@ async function rwApi(path, method = 'GET', body) {
 const rwEvKey = (e) => e[0] + '|' + e[1] + '|' + (e[2] || []).length;
 
 // eHIS marks out-of-range values with a trailing "Abnormal"; the arrow comes from the (lo~hi) range.
+// GEMweb blood gases carry their own flag instead: "7.21 (low) Abnormal", "1.9 mmol/L (critical high) Abnormal".
 function rwFlag(value) {
   const v = String(value || '');
   if (!/\bAbnormal\s*$/i.test(v)) return '';
+  const g = /\((critical )?(low|high)\)\s*Abnormal\s*$/i.exec(v);
+  if (g) return (g[2].toLowerCase() === 'low' ? '↓' : '↑').repeat(g[1] ? 2 : 1);
   const n = /^([<>]=?)?\s*(-?\d+(?:\.\d+)?)/.exec(v), r = /\((-?[\d.]+)~(-?[\d.]+)\)/.exec(v);
   if (n && r) { if (+n[2] > +r[2]) return '↑'; if (+n[2] < +r[1]) return '↓'; }
   return '!';
@@ -125,8 +128,9 @@ function rwRender() {
     const old = Date.now() - new Date(rwState.at).getTime() > RW_STALE_MIN * 60000;
     pc.textContent = !rwState.linked ? 'No work PC is checking (Set up on this PC on a work PC).'
       : `Last check by ${rwState.pc || 'the PC'}: ${rwAgo(rwState.at)}` + (rwState.err ? ` - problem: ${rwState.err}` : '') +
+        (rwState.gasErr ? ` - blood gases: ${rwState.gasErr}` : '') +
         (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '');
-    pc.style.color = !rwState.linked || old || rwState.err ? 'var(--danger, #dc2626)' : '';
+    pc.style.color = !rwState.linked || old || rwState.err || rwState.gasErr ? 'var(--danger, #dc2626)' : '';
   } else { pc.textContent = 'No check from a work PC yet (Set up on this PC on a work PC).'; pc.style.color = ''; }
   const rows = tracked.map(i => {
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
@@ -141,7 +145,7 @@ function rwRender() {
       : ev.length ? 'Latest ' + rwEsc(rwWhen(ev[0][0]) + ' ' + ev[0][1]) : item ? 'No results in the last 24 h' : 'Waiting for the next check';
     const open = rwOpenLd === i.ld && ev.length;
     const detail = open ? '<div class="rw-detail">' + ev.map(e => `<div class="rw-ev"><b>${rwEsc(rwWhen(e[0]))} ${rwEsc(e[1])}</b>${isNew.has(rwEvKey(e)) ? ' <span class="rw-badge">NEW</span>' : ''}
-      <table>${(e[2] || []).map(t => { const f = rwFlag(t[1]); return `<tr${f ? ' class="rw-abn"' : ''}><td>${rwEsc(t[0])}</td><td>${rwEsc(String(t[1]).replace(/\s*Abnormal\s*$/i, ''))}${f ? ' ' + f : ''}</td></tr>`; }).join('')}</table></div>`).join('') + '</div>' : '';
+      <table>${(e[2] || []).map(t => { const f = rwFlag(t[1]); return `<tr${f ? ' class="rw-abn"' : ''}><td>${rwEsc(t[0])}</td><td>${rwEsc(String(t[1]).replace(/\s*(\((critical )?(low|high)\)\s*)?Abnormal\s*$/i, ''))}${f ? ' ' + f : ''}</td></tr>`; }).join('')}</table></div>`).join('') + '</div>' : '';
     return `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row">
       <div style="flex:1; min-width:0;"><div><b>${rwEsc(i.label || '')}</b> ${rwEsc(i.ld)}</div><div style="font-size:13px;">${what}</div></div>
       ${ev.length ? `<button type="button" class="btn-secondary" aria-expanded="${open ? 'true' : 'false'}" data-on-click="rwToggle" data-args='${JSON.stringify([i.ld])}'><span>${open ? 'Hide' : 'Results'}</span></button>` : ''}

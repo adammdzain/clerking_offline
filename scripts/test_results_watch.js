@@ -43,6 +43,15 @@ function d1() {
   assert.strictEqual(rwFlag('1.035 (1.005~1.03) Abnormal'), '↑');
   assert.strictEqual(rwFlag('4.1 mmol/l (3.5~5.1)'), '');
   assert.strictEqual(rwFlag('Negative'), '');
+  // GEMweb's own flags (blood gases)
+  assert.strictEqual(rwFlag('7.21 (low) Abnormal'), '↓');
+  assert.strictEqual(rwFlag('52 mmHg (high) Abnormal'), '↑');
+  assert.strictEqual(rwFlag('0.98 mmol/L (critical low) Abnormal'), '↓↓');
+  assert.strictEqual(rwFlag('7.1 mmol/L (critical high) Abnormal'), '↑↑');
+  assert.strictEqual(rwFlag('98.1 %'), '');
+  const gas = { new: [['LD00000003', '2026-12-04 18:40', 'VBG']], items: { LD00000003: { label: 'Siti Aminah', ev: [['2026-12-04 18:40', 'VBG',
+    [['GEMweb patient', 'LD00000003 SITI AMINAH'], ['pH', '7.21 (low) Abnormal'], ['pCO2', '52 mmHg (high) Abnormal'], ['Lactate', '1.2 mmol/L']]]] } } };
+  assert.strictEqual(rwNotifyText(gas).body, 'Siti: VBG - 2 abnormal', 'gases count in the notification');
 
   let n = rwNotifyText(state);
   assert.strictEqual(n.title, 'New results'); assert.strictEqual(n.body, 'Ahmad: RP - 2 abnormal'); assert.strictEqual(n.ld, 'LD00000001');
