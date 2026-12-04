@@ -11,6 +11,7 @@
    ======================================================= */
 const MP_KEY = 'ed_mp';
 const MP_PUSH_MS = 4000, MP_POLL_MS = 60000;
+const MP_OLD_DAYS = 30;   // "Discharge?" reminder for tabs not saved for this long (nothing is deleted by itself)
 let mpList = [], mpBusy = false, mpStatus = '';
 
 function mpState() { try { return JSON.parse(localStorage.getItem(MP_KEY)) || {}; } catch (e) { return {}; } }
@@ -71,7 +72,7 @@ async function mpPush() {
     if (mpState().id && mpState().id !== id) return;   // switched patient meanwhile: that page owns the state now
     mpSetState({ ...mpState(), id, base: r.version, sent: text });
     mpSetStatus('Saved');
-    if (r.conflict) showToast('This patient was also changed on another device. Your version is saved; the other one is kept on the server.', 8000);
+    if (r.conflict) showToast('This patient was also changed on another device. Your version is saved; the other one is under Patients > Earlier versions.', 9000);
     if (!st.id) mpRefresh();
   } catch (e) {
     mpSetStatus(navigator.onLine ? 'Not saved: ' + e.message : 'Offline - saves when back online');
@@ -128,7 +129,8 @@ async function mpDelete(id) {
   if (!confirm(`Discharge ${p ? p.label : 'this patient'}?\n\nThe patient is removed from your account on every device. This cannot be undone.`)) return;
   try { await mpApi('/' + id, 'DELETE'); } catch (e) { showToast('Could not remove: ' + e.message, 5000); return; }
   if (mpState().id === id) { mpClearLocal(); mpReload(false); return; }
-  mpRefresh();
+  await mpRefresh();
+  if (document.getElementById('mpModal')?.classList.contains('active')) mpRenderOld();
 }
 
 // Keep the tabs current; follow changes another device made to the open patient.
@@ -160,10 +162,100 @@ function mpRender() {
       <button type="button" role="tab" aria-selected="${p.id === cur}" data-on-click="mpOpen" data-args='${JSON.stringify([p.id])}' title="Last saved ${new Date(p.updatedAt).toLocaleString()} on ${rwEsc(p.device)}">${rwEsc(p.label)}</button>
       <button type="button" class="mp-x" aria-label="Discharge ${rwEsc(p.label)}" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'>&times;</button></span>`);
   // a page being written but not yet saved shows as its own tab
+  const old = mpOld().length;
+  const hist = document.getElementById('mpHistBtn'), oldBtn = document.getElementById('mpOldBtn');
+  if (hist) hist.hidden = !cur;
+  if (oldBtn) { oldBtn.hidden = !old; oldBtn.querySelector('span').textContent = `${old} older than ${MP_OLD_DAYS} days`; }
   if (!cur && !mpIsEmpty(mpSnapshot())) tabs.push(`<span class="mp-tab mp-cur"><button type="button" role="tab" aria-selected="true">${rwEsc(mpLabel(mpSnapshot()))} (saving)</button></span>`);
   // labels and device names are escaped (rwEsc); data-args only ever hold 32-hex ids
   document.getElementById('mpTabs').innerHTML = tabs.join('') || '<span class="mp-empty">No patients yet: start writing and this patient gets a tab.</span>';
+  const curTab = document.querySelector('#mpTabs .mp-cur');
+  if (curTab) document.getElementById('mpTabs').scrollLeft = curTab.offsetLeft - 12;   // the open patient's tab stays in view
   mpSetStatus(mpStatus);
+}
+
+// ---------- Patients window: earlier versions of the open patient + old tabs ----------
+const mpOld = () => mpList.filter(p => Date.now() - p.updatedAt > MP_OLD_DAYS * 86400000);
+const mpDate = (ms) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+async function openMpModal(section) {
+  const modal = document.getElementById('mpModal');
+  modal.classList.add('active');
+  openModalA11y(modal);
+  document.getElementById('mpVersionView').hidden = true;
+  mpRenderOld();
+  await mpLoadVersions();
+  if (section === 'old') document.getElementById('mpOldBox').scrollIntoView({ block: 'start' });
+}
+
+function closeMpModal() {
+  const modal = document.getElementById('mpModal');
+  modal.classList.remove('active');
+  closeModalA11y(modal);
+}
+
+async function mpLoadVersions() {
+  const box = document.getElementById('mpVersions'), id = mpState().id;
+  document.getElementById('mpVersionsBox').hidden = !id;
+  if (!id) return;
+  box.textContent = 'Loading...';
+  let v;
+  try { v = (await mpApi('/' + id + '/history')).versions; } catch (e) { box.textContent = 'Could not load: ' + e.message; return; }
+  // device names and note text are escaped (rwEsc); data-args hold numbers only
+  box.innerHTML = v.length ? v.map(x => `<div class="mp-ver">
+      <div style="flex:1; min-width:0;"><b>${rwEsc(mpDate(x.savedAt))}</b> - ${rwEsc(x.device)}<div class="mp-ver-note">${rwEsc(x.note || '(no note)')}</div></div>
+      <button type="button" class="btn-secondary" data-on-click="mpViewVersion" data-args='${JSON.stringify([x.hid])}'><span>View</span></button>
+      <button type="button" class="btn-secondary" data-on-click="mpRestoreVersion" data-args='${JSON.stringify([x.hid])}'><span>Restore</span></button></div>`).join('')
+    : '<p style="font-size:13px; margin:0;">None. A version is kept here when another device saved over it, or when you restore an older one.</p>';
+}
+
+async function mpViewVersion(hid) {
+  try {
+    const v = await mpApi('/' + mpState().id + '/history/' + hid);
+    document.getElementById('mpVersionTitle').textContent = `Note as saved ${mpDate(v.savedAt)} on ${v.device}`;
+    document.getElementById('mpVersionNote').value = (v.data && v.data.note) || '';
+    document.getElementById('mpVersionView').hidden = false;
+    document.getElementById('mpVersionView').scrollIntoView({ block: 'nearest' });
+  } catch (e) { showToast('Could not open that version: ' + e.message, 5000); }
+}
+
+function mpCopyVersionNote() {
+  const t = document.getElementById('mpVersionNote');
+  navigator.clipboard.writeText(t.value).then(() => showToast('Copied: paste it into the note where you need it.', 4000))
+    .catch(() => { t.select(); document.execCommand('copy'); showToast('Copied.', 3000); });
+}
+
+// The current version is kept too, so a restore can itself be undone.
+async function mpRestoreVersion(hid) {
+  const id = mpState().id;
+  if (!confirm('Put this earlier version back for this patient on every device?\n\nThe version on screen now is kept under Earlier versions.')) return;
+  await mpPush();
+  try {
+    const v = await mpApi('/' + id + '/history/' + hid);
+    const snap = v.data || {};
+    await mpApi('/' + id, 'PUT', { label: mpLabel({ fields: snap.fields || null }), ld: mpLd({ fields: snap.fields || null }), data: snap, base: mpState().base || 0, keep: true });
+    closeMpModal();
+    mpOpen(id, true, `Restored the version saved ${mpDate(v.savedAt)}.`);
+  } catch (e) { showToast('Could not restore: ' + e.message, 6000); }
+}
+
+function mpRenderOld() {
+  const old = mpOld();
+  document.getElementById('mpOldBox').hidden = !old.length;
+  // labels escaped (rwEsc); data-args hold 32-hex ids only
+  document.getElementById('mpOldList').innerHTML = old.map(p => `<div class="mp-ver">
+      <div style="flex:1; min-width:0;"><b>${rwEsc(p.label)}</b> - last saved ${rwEsc(mpDate(p.updatedAt))}</div>
+      <button type="button" class="btn-secondary" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'><span>Discharge</span></button></div>`).join('');
+}
+
+async function mpDischargeOld() {
+  const old = mpOld();
+  if (!old.length || !confirm(`Discharge all ${old.length} patients not saved for ${MP_OLD_DAYS} days?\n\nThey are removed from your account on every device. This cannot be undone.`)) return;
+  const cur = mpState().id;
+  for (const p of old) { try { await mpApi('/' + p.id, 'DELETE'); } catch (e) { showToast('Could not remove ' + p.label + ': ' + e.message, 5000); } }
+  if (old.some(p => p.id === cur)) { mpClearLocal(); mpReload(false); return; }
+  await mpRefresh();
+  mpRenderOld();
 }
 
 // Signed out (button, 30-minute rule, another tab): the account's patient leaves this device.
@@ -174,6 +266,11 @@ function mpSignedOut() {
 
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('mpBar')) return;
+  const modal = document.getElementById('mpModal');
+  bindBackdropClose(modal, closeMpModal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('active') && !isTypingInField()) closeMpModal();
+  });
   // After the resume question: a blank page (Start new patient, 12-hour expiry, wipe) is not that tab any more.
   const settle = setInterval(() => {
     if (window.edDocRestorePending) return;

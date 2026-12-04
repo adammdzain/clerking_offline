@@ -5,10 +5,21 @@
 //          base = the version this device started from. If the server has moved on (another
 //          device saved), this save still wins and the replaced version goes to patient_history.
 //   DELETE /api/patients/<id>     (discharge: the patient and its history are gone)
+//   GET    /api/patients/<id>/history        -> { versions: [{ hid, version, savedAt, device, note }] } (note = first 120 chars)
+//   GET    /api/patients/<id>/history/<hid>  -> { hid, version, savedAt, device, data }
+//   PUT with keep: true (restoring an earlier version) also keeps the version it replaces.
 import { json, getSession, deviceName, audit } from '../../../lib/session.js';
 
 const ID = /^[0-9a-f]{32}$/;
 const MAX_DATA = 1000000;   // characters; a busy patient is ~50 kB
+const MAX_HISTORY = 20;     // earlier versions kept per patient (oldest dropped)
+
+async function keepVersion(env, id, row) {
+  await env.DB.prepare('INSERT INTO patient_history (patient_id, version, data, saved_at, device) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, row.version, row.data, row.updated_at, row.updated_device).run();
+  await env.DB.prepare('DELETE FROM patient_history WHERE patient_id = ? AND id NOT IN (SELECT id FROM patient_history WHERE patient_id = ? ORDER BY id DESC LIMIT ?)')
+    .bind(id, id, MAX_HISTORY).run();
+}
 
 export async function onRequest({ request, env, params }) {
   if (!env.DB) return json({ error: 'accounts are not set up on this site' }, 503);
@@ -26,9 +37,22 @@ export async function onRequest({ request, env, params }) {
     return json({ patients: results.map(r => ({ id: r.id, label: r.label, ld: r.ld, version: r.version, createdAt: r.created_at, updatedAt: r.updated_at, device: r.updated_device })) });
   }
 
-  const id = parts.length === 1 ? parts[0] : '';
-  if (!ID.test(id)) return json({ error: 'not found' }, 404);
+  const id = parts[0] || '';
+  if (!ID.test(id) || parts.length > 3 || (parts.length > 1 && parts[1] !== 'history')) return json({ error: 'not found' }, 404);
   const row = await env.DB.prepare('SELECT id, label, ld, version, data, updated_at, updated_device FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).first();
+
+  if (parts.length > 1) {   // earlier versions of one of this doctor's patients
+    if (method !== 'GET' || !row) return json({ error: 'not found' }, 404);
+    if (parts.length === 2) {
+      const { results } = await env.DB.prepare("SELECT id, version, saved_at, device, substr(coalesce(json_extract(data, '$.note'), ''), 1, 120) AS note FROM patient_history WHERE patient_id = ? ORDER BY id DESC")
+        .bind(id).all();
+      return json({ versions: results.map(r => ({ hid: r.id, version: r.version, savedAt: r.saved_at, device: r.device, note: r.note })) });
+    }
+    const h = await env.DB.prepare('SELECT id, version, saved_at, device, data FROM patient_history WHERE id = ? AND patient_id = ?').bind(Number(parts[2]) || 0, id).first();
+    if (!h) return json({ error: 'not found' }, 404);
+    await audit(env, s.userId, 'open earlier version of patient ' + id, device);
+    return json({ hid: h.id, version: h.version, savedAt: h.saved_at, device: h.device, data: JSON.parse(h.data) });
+  }
 
   if (method === 'GET') {
     if (!row) return json({ error: 'not found' }, 404);
@@ -52,10 +76,8 @@ export async function onRequest({ request, env, params }) {
       return json({ version: 1, conflict: false });
     }
     const conflict = Number(body.base) !== row.version;
-    if (conflict) {
-      await env.DB.prepare('INSERT INTO patient_history (patient_id, version, data, saved_at, device) VALUES (?, ?, ?, ?, ?)')
-        .bind(id, row.version, row.data, row.updated_at, row.updated_device).run();
-    }
+    if (conflict || body.keep === true) await keepVersion(env, id, row);
+    if (body.keep === true) await audit(env, s.userId, 'restore earlier version of patient ' + id, device);
     const version = row.version + 1;
     await env.DB.prepare('UPDATE patients SET label = ?, ld = ?, data = ?, version = ?, updated_at = ?, updated_device = ? WHERE id = ? AND user_id = ?')
       .bind(label, ld, data, version, now, device, id, s.userId).run();

@@ -17,7 +17,19 @@ from site_manifest import asset_revisions, build_id_from, is_junk, public_files,
 DIST = os.path.join(ROOT, "dist")
 
 
+def check_js_syntax():
+    """A syntax error in one script silently disables everything it defines: refuse to build."""
+    import glob
+    import subprocess
+    files = sorted(glob.glob(os.path.join(ROOT, "assets", "js", "*.js"))) + [os.path.join(ROOT, "sw.js")] + \
+        sorted(glob.glob(os.path.join(ROOT, "functions", "**", "*.js"), recursive=True)) + sorted(glob.glob(os.path.join(ROOT, "lib", "*.js")))
+    bad = [os.path.relpath(f, ROOT) for f in files if subprocess.run(["node", "--check", f], capture_output=True).returncode]
+    if bad:
+        sys.exit("JavaScript syntax error in: " + ", ".join(bad) + " (run node --check <file>)")
+
+
 def main():
+    check_js_syntax()
     if os.path.isdir(DIST):
         shutil.rmtree(DIST)
     os.makedirs(DIST)

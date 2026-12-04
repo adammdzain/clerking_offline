@@ -60,6 +60,24 @@ function d1() {
   assert.strictEqual((await J(await call(1, '/' + id))).body.data.note, 'phone edit');
   assert.strictEqual(JSON.parse(DB.raw.prepare('SELECT data FROM patient_history WHERE patient_id = ?').get(id).data).note, 'PC edit', 'nothing typed is lost');
 
+  // earlier versions: listed (newest first), opened, restored (the replaced one is kept), owner only
+  let vs = (await J(await call(1, '/' + id + '/history'))).body.versions;
+  assert.strictEqual(vs.length, 1); assert.strictEqual(vs[0].note, 'PC edit'); assert.strictEqual(vs[0].version, 2);
+  assert.strictEqual((await call(2, '/' + id + '/history')).status, 404, "another doctor can't list them");
+  assert.strictEqual((await call(2, '/' + id + '/history/' + vs[0].hid)).status, 404, "or open one");
+  assert.strictEqual((await call(1, '/' + id + '/history/999')).status, 404);
+  assert.strictEqual((await call(1, '/' + id + '/other')).status, 404);
+  const old = (await J(await call(1, '/' + id + '/history/' + vs[0].hid))).body;
+  assert.strictEqual(old.data.note, 'PC edit');
+  r = await J(await call(1, '/' + id, 'PUT', { label: 'Ali', data: old.data, base: 3, keep: true }));
+  assert.deepStrictEqual(r.body, { version: 4, conflict: false });
+  assert.strictEqual((await J(await call(1, '/' + id))).body.data.note, 'PC edit', 'restored');
+  vs = (await J(await call(1, '/' + id + '/history'))).body.versions;
+  assert.deepStrictEqual(vs.map(v => v.note), ['phone edit', 'PC edit'], 'the version it replaced is kept, newest first');
+  for (let i = 0; i < 25; i++) await call(1, '/' + id, 'PUT', { label: 'Ali', data: { ...snap, note: 'n' + i }, base: 0 });   // 25 conflicts
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history WHERE patient_id = ?').get(id).n, 20, 'at most 20 kept');
+  assert.strictEqual((await J(await call(1, '/' + id + '/history'))).body.versions[0].note, 'n23', 'the newest are the ones kept');
+
   // bad input
   assert.strictEqual((await call(1, '/nothex', 'PUT', { data: snap })).status, 404);
   assert.strictEqual((await call(1, '/' + 'b'.repeat(32), 'PUT', { data: 'text' })).status, 400);

@@ -3053,6 +3053,10 @@
     .mp-tab.mp-cur { border-color:var(--accent); box-shadow:inset 0 -2px 0 var(--accent); }
     .mp-tab.mp-cur button:first-child { font-weight:700; }
     .mp-new { flex:0 0 auto; }
+    .mp-ver { display:flex; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:13px; }
+    .mp-ver-note { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #mpOldBtn { color:var(--danger, #dc2626); }
+    @media (max-width: 600px) { .mp-bar { flex-wrap:wrap; row-gap:4px; } .mp-tabs { flex:1 0 100%; } .mp-status { margin-left:auto; } }
     .mp-status, .mp-empty { font-size:12px; color:var(--muted); white-space:nowrap; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
     .rw-row { display:flex; flex-direction:row; gap:8px; align-items:center; padding:10px; }
@@ -3806,6 +3810,8 @@
     <!-- My patients (23-my-patients.js): inside the sticky header so the docked note panel starts below it -->
     <div id="mpBar" class="mp-bar" hidden>
       <div id="mpTabs" class="mp-tabs" role="tablist" aria-label="My patients"></div>
+      <button type="button" class="btn-secondary mp-new" id="mpOldBtn" hidden data-on-click="openMpModal" data-args='["old"]' title="Tabs not saved for 30 days: discharge them?"><span></span></button>
+      <button type="button" class="btn-secondary mp-new" id="mpHistBtn" hidden data-on-click="openMpModal" data-args='[]' title="Earlier versions of this patient"><span>Versions</span></button>
       <button type="button" class="btn-secondary mp-new" data-on-click="mpNew" data-args='[]'><span>+ New patient</span></button>
       <span id="mpStatus" class="mp-status" aria-live="polite"></span>
     </div>
@@ -5969,6 +5975,34 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <!-- =======================================================
        PC HELPER (INSTALL) MODAL
        ======================================================= -->
+  <div id="mpModal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:640px; height:auto; max-height:94vh;">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Patients</h2>
+          <p>Earlier versions of this patient, and patients to discharge</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closeMpModal" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
+        <div class="form-card" id="mpVersionsBox">
+          <div class="form-card-title"><span>Earlier versions of this patient</span></div>
+          <div id="mpVersions"></div>
+          <div id="mpVersionView" hidden style="margin-top:10px;">
+            <p id="mpVersionTitle" style="font-size:13px; font-weight:600; margin:0 0 6px;"></p>
+            <textarea id="mpVersionNote" readonly rows="8" style="width:100%;" aria-label="Note in that version"></textarea>
+            <button type="button" class="btn-secondary" data-on-click="mpCopyVersionNote" data-args='[]'><span>Copy this note</span></button>
+          </div>
+        </div>
+        <div class="form-card" id="mpOldBox" hidden>
+          <div class="form-card-title"><span>Not saved for 30 days</span></div>
+          <div id="mpOldList"></div>
+          <button type="button" class="btn-secondary" data-on-click="mpDischargeOld" data-args='[]' style="margin-top:8px;"><span>Discharge all of these</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="accountModal" class="modal-backdrop">
     <div class="modal-dialog" style="max-width:520px; height:auto; max-height:94vh;">
       <div class="modal-header">
