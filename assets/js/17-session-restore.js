@@ -274,8 +274,11 @@ function initSessionRestore() {
   }
 
   if (resumeOnce) {
-    // This reload was the app updating itself in front of the same person.
-    finishSessionRestore(draft, session, 'ED Doc was updated. Your work is restored.');
+    // This reload was the app updating itself in front of the same person, or My patients
+    // (23-my-patients.js) opening a patient tab, which leaves its own message.
+    let message = 'ED Doc was updated. Your work is restored.';
+    try { message = sessionStorage.getItem('ed_doc_resume_msg') || message; sessionStorage.removeItem('ed_doc_resume_msg'); } catch (e) {}
+    finishSessionRestore(draft, session, message);
     return;
   }
 

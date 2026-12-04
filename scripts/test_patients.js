@@ -1,0 +1,81 @@
+// self-check: My patients API (functions/api/patients/[[path]].js) on node:sqlite with the
+// D1 migrations applied. node scripts/test_patients.js
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const { DatabaseSync } = require('node:sqlite');
+const { pathToFileURL } = require('url');
+
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  for (const f of fs.readdirSync(path.join(__dirname, '../migrations')).sort()) db.exec(fs.readFileSync(path.join(__dirname, '../migrations', f), 'utf8'));
+  return {
+    raw: db,
+    prepare(sql) {
+      let args = [];
+      const st = { bind(...a) { args = a; return st; }, async first() { return db.prepare(sql).get(...args) || null; },
+        async all() { return { results: db.prepare(sql).all(...args) }; }, async run() { db.prepare(sql).run(...args); return { success: true }; } };
+      return st;
+    },
+  };
+}
+
+(async () => {
+  const { onRequest } = await import(pathToFileURL(path.join(__dirname, '../functions/api/patients/[[path]].js')).href);
+  const S = await import(pathToFileURL(path.join(__dirname, '../lib/session.js')).href);
+  const DB = d1(), env = { DB };
+  const now = Date.now();
+  // two doctors, one session each
+  const tokens = {};
+  for (const [uid, email] of [[1, 'a@x'], [2, 'b@x']]) {
+    DB.raw.prepare('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)').run(uid, email, now);
+    tokens[uid] = S.randomToken();
+    DB.raw.prepare('INSERT INTO sessions (token_hash, user_id, trusted, created_at, last_seen, expires_at) VALUES (?, ?, 1, ?, ?, ?)').run(await S.sha256(tokens[uid]), uid, now, now, now + 1e9);
+  }
+  const call = (uid, p = '', method = 'GET', body, hdr = true) => onRequest({
+    request: new Request('https://x/api/patients' + p, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { cookie: uid ? 'ed_session=' + tokens[uid] : '', ...(hdr && method !== 'GET' ? { 'x-eddoc': '1' } : {}), 'user-agent': 'Chrome/1 Android' } }),
+    env, params: { path: p ? p.slice(1).split('/') : [] } });
+  const J = async (r) => ({ status: r.status, body: await r.json() });
+  const id = 'a'.repeat(32), snap = { fields: { values: { patientName: 'Ali' } }, note: 'Hx: fever', serial: null };
+
+  assert.strictEqual((await call(0)).status, 401, 'signed out');
+  assert.deepStrictEqual((await J(await call(1))).body, { patients: [] });
+  assert.strictEqual((await call(1, '/' + id, 'PUT', { label: 'Ali', data: snap, base: 0 }, false)).status, 400, 'needs x-eddoc');
+  let r = await J(await call(1, '/' + id, 'PUT', { label: 'Ali', ld: 'LD00123456', data: snap, base: 0 }));
+  assert.deepStrictEqual(r.body, { version: 1, conflict: false });
+  r = await J(await call(1, '/' + id));
+  assert.strictEqual(r.body.data.note, 'Hx: fever'); assert.strictEqual(r.body.ld, 'LD00123456');
+
+  // another doctor cannot see, overwrite or delete it, nor learn it exists
+  assert.strictEqual((await call(2, '/' + id)).status, 404);
+  assert.strictEqual((await call(2, '/' + id, 'PUT', { label: 'x', data: snap, base: 0 })).status, 404);
+  assert.strictEqual((await call(2, '/' + id, 'DELETE')).status, 404);
+  assert.strictEqual((await J(await call(2))).body.patients.length, 0);
+  assert.strictEqual(DB.raw.prepare('SELECT label FROM patients WHERE id = ?').get(id).label, 'Ali', 'untouched');
+
+  // phone and PC both start from version 1: the later save wins, the replaced one is kept
+  r = await J(await call(1, '/' + id, 'PUT', { label: 'Ali', data: { ...snap, note: 'PC edit' }, base: 1 }));
+  assert.deepStrictEqual(r.body, { version: 2, conflict: false });
+  r = await J(await call(1, '/' + id, 'PUT', { label: 'Ali', data: { ...snap, note: 'phone edit' }, base: 1 }));
+  assert.deepStrictEqual(r.body, { version: 3, conflict: true });
+  assert.strictEqual((await J(await call(1, '/' + id))).body.data.note, 'phone edit');
+  assert.strictEqual(JSON.parse(DB.raw.prepare('SELECT data FROM patient_history WHERE patient_id = ?').get(id).data).note, 'PC edit', 'nothing typed is lost');
+
+  // bad input
+  assert.strictEqual((await call(1, '/nothex', 'PUT', { data: snap })).status, 404);
+  assert.strictEqual((await call(1, '/' + 'b'.repeat(32), 'PUT', { data: 'text' })).status, 400);
+  assert.strictEqual((await call(1, '/' + 'b'.repeat(32), 'PUT', { data: { note: 'x'.repeat(1000001) } })).status, 400, 'size limit');
+  r = await J(await call(1, '/' + 'c'.repeat(32), 'PUT', { label: '<img onerror=x>', ld: 'not an id', data: snap, base: 0 }));
+  assert.strictEqual(r.status, 200);
+  const list = (await J(await call(1))).body.patients;
+  assert.deepStrictEqual(list.map(p => p.id), [id, 'c'.repeat(32)], 'tabs in the order they were made');
+  assert.strictEqual(list[1].ld, '', 'ld must look like an eHIS ID');
+  assert.strictEqual(list[0].device, 'Chrome on Android');
+
+  // discharge
+  assert.strictEqual((await call(1, '/' + id, 'DELETE')).status, 200);
+  assert.strictEqual((await call(1, '/' + id)).status, 404);
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history').get().n, 0, 'history goes with it');
+  const events = DB.raw.prepare('SELECT event FROM audit').all().map(e => e.event.replace(/[0-9a-f]{32}/, 'ID'));
+  for (const e of ['new patient ID', 'open patient ID', 'delete patient ID']) assert.ok(events.includes(e), 'audit: ' + e);
+  console.log('my patients checks OK');
+})().catch(err => { console.error(err); process.exit(1); });

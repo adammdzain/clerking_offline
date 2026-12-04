@@ -43,6 +43,8 @@ const CORE_ASSETS = [
   './assets/js/19-form-serial.js',
   './assets/js/20-pc-helper.js',
   './assets/js/21-results-watch.js',
+  './assets/js/22-account.js',
+  './assets/js/23-my-patients.js',
   './assets/fonts/hanken-grotesk-latin-wght-normal.woff2',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -225,21 +227,37 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
-// Results tracker: the relay sends an EMPTY push when the work PC finds new results, so the
-// notification says nothing about patients (it shows on the lock screen). Tapping it opens ED Doc's tracker.
+// Results tracker: the server sends an EMPTY push when the work PC finds new results (nothing
+// passes through the push service). The worker then fetches the PC's latest check from the
+// doctor's account (the sign-in cookie goes with it) and names the patients' first names +
+// panels + abnormal count (no values: it shows on the lock screen). Signed out or any problem =
+// the generic text. Tapping it opens the tracker on that patient's results.
+try { importScripts('./assets/js/21-results-watch.js'); } catch (e) { /* generic notifications only */ }
+
+async function resultsNotice() {
+  try {
+    const got = await fetch('api/watch/state', { cache: 'no-store', credentials: 'same-origin' });
+    return got.ok ? rwNotifyText(await got.json()) : null;
+  } catch (e) { return null; }
+}
+
 self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification('ED Doc', {
-    body: 'New results for your tracked patients', tag: 'eddoc-results', renotify: true,
-    icon: './assets/icon-192.png', badge: './assets/icon-192.png',
-  }));
+  event.waitUntil((async () => {
+    const n = await resultsNotice();
+    await self.registration.showNotification(n ? n.title : 'ED Doc', {
+      body: n ? n.body : 'New results for your tracked patients', tag: 'eddoc-results', renotify: true,
+      icon: './assets/icon-192.png', badge: './assets/icon-192.png', data: { ld: n ? n.ld : '' },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const ld = (event.notification.data && event.notification.data.ld) || '';
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const tab = open.find(c => c.url.startsWith(SCOPE_URL.href));
-    if (tab) { await tab.focus(); tab.postMessage({ type: 'OPEN_RESULTS' }); }
-    else await self.clients.openWindow(SCOPE_URL.href + '#results');
+    if (tab) { await tab.focus(); tab.postMessage({ type: 'OPEN_RESULTS', ld }); }
+    else await self.clients.openWindow(SCOPE_URL.href + '#results' + (ld ? '=' + ld : ''));
   })());
 });

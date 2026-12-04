@@ -1,79 +1,67 @@
 /* =======================================================
-   RESULTS TRACKER: the doctor lists patients (eHIS LD numbers); a task on one work PC
-   (pc-helper/ehis-watch.ps1, set up from here) checks their eHIS results every 5 min and
-   posts a summary (result time + panel name, no values) to /api/relay. ED Doc on the PC
-   and on the doctor's phone shows a badge for results not seen yet, and the phone can get
-   a push notification.
-   Everything sent to the relay is encrypted here or on the PC with a key that only the
-   paired devices hold (localStorage ed_relay_key; the phone gets it from a QR code whose
-   #pair= link never reaches the server). The relay id is derived from the key.
-   Envelope (same in ehis-watch.ps1): AES-256-CBC + HMAC-SHA256 over iv||ct,
-   keys = HMAC-SHA256(key, 'eddoc-relay-id' | 'eddoc-relay-enc' | 'eddoc-relay-mac').
+   RESULTS TRACKER (on the doctor's account): every My patients tab with an eHIS ID is
+   tracked. One linked work PC (pc-helper/ehis-watch.ps1, set up from here) reads their
+   eHIS results every 5 min and posts them to /api/watch (functions/api/watch). ED Doc shows
+   a badge for results this device has not looked at, with the values (abnormal ones marked),
+   and signed-in devices can get a push notification. sw.js imports this file for
+   rwNotifyText, so the code outside DOMContentLoaded must not touch the page.
    ======================================================= */
-const RW_KEY = 'ed_relay_key';           // 32 random bytes, base64url
-const RW_SEEN = 'ed_results_seen';       // { LD: [event keys already looked at] }
+const RW_SEEN = 'ed_results_seen';       // { LD: [event keys already looked at] } - per device
 const RW_STALE_MIN = 15;                 // the PC posts every 5 min; older than this = warn
-let rwState = null, rwList = null, rwKeysCache = null, rwBusy = false;
+let rwState = null, rwBusy = false, rwOpenLd = '';
 
-const rwUtf8 = (s) => new TextEncoder().encode(s);
-const rwB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const rwUnB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-const rwB64u = (bytes) => rwB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rwEsc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function rwKeyText() {
-  const k = localStorage.getItem(RW_KEY) || '';
-  return /^[A-Za-z0-9_-]{43}$/.test(k) ? k : '';
-}
-
-async function rwHmac(keyBytes, data) {
-  const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
-}
-
-async function rwKeys(keyText) {
-  if (rwKeysCache && rwKeysCache.text === keyText) return rwKeysCache;
-  const raw = rwUnB64(keyText);
-  const id = Array.from((await rwHmac(raw, rwUtf8('eddoc-relay-id'))).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
-  rwKeysCache = { text: keyText, id, enc: await rwHmac(raw, rwUtf8('eddoc-relay-enc')), mac: await rwHmac(raw, rwUtf8('eddoc-relay-mac')) };
-  return rwKeysCache;
-}
-
-async function rwSeal(obj, keys) {
-  const iv = crypto.getRandomValues(new Uint8Array(16));
-  const aes = await crypto.subtle.importKey('raw', keys.enc, 'AES-CBC', false, ['encrypt']);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, aes, rwUtf8(JSON.stringify(obj))));
-  const both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
-  return JSON.stringify({ v: 1, iv: rwB64(iv), ct: rwB64(ct), mac: rwB64(await rwHmac(keys.mac, both)) });
-}
-
-async function rwOpen(text, keys) {
-  const env = JSON.parse(text);
-  const iv = rwUnB64(env.iv), ct = rwUnB64(env.ct);
-  const both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
-  const mac = await rwHmac(keys.mac, both), got = rwUnB64(env.mac);
-  if (got.length !== mac.length || mac.some((b, i) => b !== got[i])) throw new Error('relay data failed its check (wrong key?)');
-  const aes = await crypto.subtle.importKey('raw', keys.enc, 'AES-CBC', false, ['decrypt']);
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct)));
-}
-
-async function rwRelay(kind, method, body) {
-  const keys = await rwKeys(rwKeyText());
-  const res = await fetch(`./api/relay?k=${kind}&id=${keys.id}`, {
-    method, cache: 'no-store', body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
+async function rwApi(path, method = 'GET', body) {
+  const res = await fetch('./api/watch/' + path, {
+    method, cache: 'no-store', credentials: 'same-origin',
+    headers: method === 'GET' ? {} : { 'x-eddoc': '1', 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (method === 'GET' && res.status === 404) return null;
-  if (!res.ok) throw new Error('relay answered ' + res.status);
-  return method === 'GET' ? rwOpen(await res.text(), keys) : null;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'server answered ' + res.status);
+  return res.json();
 }
 
-// Results a device has not looked at yet, per LD. An event key = "yyyy-MM-dd HH:mm|panel".
+// An event = [at "yyyy-MM-dd HH:mm", panel, [[test, "value unit (lo~hi) Abnormal"], ...]].
+// Its key carries the test count: a panel released in parts is new again when the rest arrives.
+const rwEvKey = (e) => e[0] + '|' + e[1] + '|' + (e[2] || []).length;
+
+// eHIS marks out-of-range values with a trailing "Abnormal"; the arrow comes from the (lo~hi) range.
+function rwFlag(value) {
+  const v = String(value || '');
+  if (!/\bAbnormal\s*$/i.test(v)) return '';
+  const n = /^([<>]=?)?\s*(-?\d+(?:\.\d+)?)/.exec(v), r = /\((-?[\d.]+)~(-?[\d.]+)\)/.exec(v);
+  if (n && r) { if (+n[2] > +r[2]) return '↑'; if (+n[2] < +r[1]) return '↓'; }
+  return '!';
+}
+const rwAbnormal = (events) => events.reduce((n, e) => n + (e[2] || []).filter(t => rwFlag(t[1])).length, 0);
+// lock screen: first name only (labels are the patient's full name from My patients)
+const rwWho = (ld, label) => String(label || '').trim().split(/\s+/)[0] || 'Patient …' + String(ld).slice(-4);
+
+// Notification text from the PC's "new" list (sw.js). Panels + abnormal count, no values.
+function rwNotifyText(state) {
+  const byLd = {};
+  for (const [ld, at, panel] of (state && state.new) || []) (byLd[ld] = byLd[ld] || []).push(at + '|' + panel);
+  const lds = Object.keys(byLd);
+  if (!lds.length) return null;
+  const lines = lds.map(ld => {
+    const item = (state.items && state.items[ld]) || {};
+    const evs = (item.ev || []).filter(e => byLd[ld].includes(e[0] + '|' + e[1]));
+    const abn = rwAbnormal(evs);
+    return rwWho(ld, item.label) + ': ' + [...new Set(evs.map(e => e[1]))].join(', ') + (abn ? ` - ${abn} abnormal` : '');
+  });
+  return { title: lds.length === 1 ? 'New results' : `New results for ${lds.length} patients`, body: lines.join('\n'), ld: lds.length === 1 ? lds[0] : '' };
+}
+
+// Results a device has not looked at yet, per LD.
 function rwNewEvents(state, seen) {
   const out = {};
   const items = (state && state.items) || {};
   for (const ld of Object.keys(items)) {
     const had = new Set(seen[ld] || []);
-    const fresh = (items[ld].ev || []).filter(e => !had.has(e[0] + '|' + e[1]));
+    const fresh = (items[ld].ev || []).filter(e => !had.has(rwEvKey(e)));
     if (fresh.length) out[ld] = fresh;
   }
   return out;
@@ -82,68 +70,28 @@ function rwNewEvents(state, seen) {
 function rwSeen() { try { return JSON.parse(localStorage.getItem(RW_SEEN)) || {}; } catch (e) { return {}; } }
 
 function rwMarkSeen(ld) {
-  const seen = rwSeen();
+  const seen = {}, old = rwSeen();
   const items = (rwState && rwState.items) || {};
-  for (const id of ld ? [ld] : Object.keys(items)) seen[id] = (items[id] && items[id].ev || []).map(e => e[0] + '|' + e[1]);
-  // forget patients no longer tracked
-  const tracked = new Set(((rwList && rwList.items) || []).map(i => i.ld));
-  if (rwList) Object.keys(seen).forEach(id => { if (!tracked.has(id)) delete seen[id]; });
-  localStorage.setItem(RW_SEEN, JSON.stringify(seen));
+  for (const id of Object.keys(items)) seen[id] = (!ld || id === ld) ? (items[id].ev || []).map(rwEvKey) : (old[id] || []);
+  localStorage.setItem(RW_SEEN, JSON.stringify(seen));   // patients no longer tracked are forgotten
   rwRender();
 }
 
-async function rwRefresh(withList) {
-  if (!rwKeyText() || rwBusy) return;
+const rwSignedIn = () => typeof acctGet === 'function' && !!acctGet();
+
+async function rwRefresh() {
+  if (!rwSignedIn()) { rwState = null; rwRender(); return; }
+  if (rwBusy) return;
   rwBusy = true;
-  try {
-    rwState = await rwRelay('state', 'GET');
-    if (withList || !rwList) rwList = await rwRelay('list', 'GET') || { v: 1, items: [] };
-    rwSetStatus('');
-  } catch (err) {
-    rwSetStatus('Could not load results: ' + err.message);
-  } finally {
-    rwBusy = false;
-    rwRender();
-  }
+  try { rwState = await rwApi('state'); rwSetStatus(''); }
+  catch (err) { rwSetStatus('Could not load results: ' + err.message); }
+  finally { rwBusy = false; rwRender(); }
 }
 
-// Edits re-read the list first, so a patient added on the phone survives an edit on the PC.
-async function rwEditList(change) {
-  const list = await rwRelay('list', 'GET') || { v: 1, items: [] };
-  change(list.items);
-  list.at = new Date().toISOString();
-  await rwRelay('list', 'PUT', await rwSeal(list, await rwKeys(rwKeyText())));
-  rwList = list;
-  rwRender();
-}
-
-async function rwAdd(ld, label) {
-  ld = String(ld || '').trim().toUpperCase();
-  if (!/^[A-Z]{2}\d{6,10}$/.test(ld)) { showToast('Enter an eHIS ID such as LD00123456.', 4000); return; }
-  if (!rwKeyText()) { showToast('Set up the tracker on a work PC first (Set up on this PC).', 5000); return; }
-  try {
-    await rwEditList(items => {
-      const old = items.find(i => i.ld === ld);
-      if (old) old.label = label || old.label;
-      else if (items.length >= 40) throw new Error('the list is full (40 patients)');
-      else items.push({ ld, label: String(label || '').trim().slice(0, 60) });
-    });
-    showToast(`Tracking ${ld}. The PC checks every 5 min.`, 4000);
-  } catch (err) { showToast('Could not add: ' + err.message, 5000); }
-}
-
-function rwAddTyped() {
-  const ld = document.getElementById('rwLd'), label = document.getElementById('rwLabel');
-  rwAdd(ld.value, label.value).then(() => { ld.value = ''; label.value = ''; });
-}
-
-function rwAddCurrent() {
-  rwAdd(document.getElementById('patientHospitalID')?.value, document.getElementById('patientName')?.value);
-}
-
-async function rwRemove(ld) {
-  try { await rwEditList(items => { const i = items.findIndex(x => x.ld === ld); if (i >= 0) items.splice(i, 1); }); }
-  catch (err) { showToast('Could not remove: ' + err.message, 5000); }
+// "07:06" today, "3/12 18:31" on another day (eHIS keeps 24 h, so two dates can show)
+function rwWhen(at) {
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return at.slice(0, 10) === today ? at.slice(11, 16) : `${+at.slice(8, 10)}/${+at.slice(5, 7)} ${at.slice(11, 16)}`;
 }
 
 function rwAgo(iso) {
@@ -158,7 +106,8 @@ function rwSetStatus(text) {
 
 function rwRender() {
   const fresh = rwNewEvents(rwState, rwSeen());
-  const tracked = ((rwList && rwList.items) || []);
+  // the tracked list = My patients' tabs with an eHIS ID (23-my-patients.js); the PC's check fills in results
+  const tracked = (typeof mpList !== 'undefined' ? mpList : []).filter(p => p.ld).map(p => ({ ld: p.ld, label: p.label }));
   const count = tracked.filter(i => fresh[i.ld]).length;
   for (const id of ['rwBadge', 'rwMenuBadge']) {
     const b = document.getElementById(id);
@@ -166,41 +115,57 @@ function rwRender() {
   }
   const modal = document.getElementById('resultsWatchModal');
   if (!modal || !modal.classList.contains('active')) return;
-  const paired = !!rwKeyText();
-  document.getElementById('rwPairedBox').hidden = !paired;
-  document.getElementById('rwUnpairedBox').hidden = paired;
-  const push = document.getElementById('rwPushBtn');
-  push.hidden = !paired || !('PushManager' in window) || (window.Notification && Notification.permission === 'denied');
+  const signedIn = rwSignedIn();
+  document.getElementById('rwSignedInBox').hidden = !signedIn;
+  document.getElementById('rwSignedOutBox').hidden = signedIn;
+  if (!signedIn) return;
+  document.getElementById('rwPushBtn').hidden = !('PushManager' in window) || (window.Notification && Notification.permission === 'denied');
   const pc = document.getElementById('rwPcLine');
   if (rwState && rwState.at) {
     const old = Date.now() - new Date(rwState.at).getTime() > RW_STALE_MIN * 60000;
-    pc.textContent = `Last check by ${rwState.pc || 'the PC'}: ${rwAgo(rwState.at)}` +
-      (rwState.err ? ` - problem: ${rwState.err}` : '') + (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '');
-    pc.style.color = old || rwState.err ? 'var(--danger, #dc2626)' : '';
-  } else pc.textContent = paired ? 'No check from a PC yet (Set up on this PC on a work PC).' : '';
+    pc.textContent = !rwState.linked ? 'No work PC is checking (Set up on this PC on a work PC).'
+      : `Last check by ${rwState.pc || 'the PC'}: ${rwAgo(rwState.at)}` + (rwState.err ? ` - problem: ${rwState.err}` : '') +
+        (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '');
+    pc.style.color = !rwState.linked || old || rwState.err ? 'var(--danger, #dc2626)' : '';
+  } else { pc.textContent = 'No check from a work PC yet (Set up on this PC on a work PC).'; pc.style.color = ''; }
   const rows = tracked.map(i => {
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
-    const ev = (item && item.ev) || [];
+    const ev = ((item && item.ev) || []).slice().sort((a, b) => b[0].localeCompare(a[0]));   // newest first
     const news = fresh[i.ld] || [];
-    const last = ev.reduce((a, e) => (!a || e[0] > a[0] ? e : a), null);   // eHIS lists newest first; don't rely on it
+    const isNew = new Set(news.map(rwEvKey));
+    const abn = rwAbnormal(news);
+    const panels = [...new Set(news.map(e => e[1]))];
     const what = news.length
-      ? `<b style="color:var(--danger, #dc2626)">${news.length} new:</b> ` + rwEsc(news.map(e => e[0].slice(11) + ' ' + e[1]).join(', '))
+      ? `<b style="color:var(--danger, #dc2626)">${news.length} new:</b> ` + rwEsc(panels.slice(0, 4).join(', ') + (panels.length > 4 ? ` +${panels.length - 4} more` : '')) + (abn ? ` - <b style="color:var(--danger, #dc2626)">${abn} abnormal</b>` : '')
       : item && item.err ? 'Problem: ' + rwEsc(item.err)
-      : last ? 'Latest ' + rwEsc(last[0].slice(11) + ' ' + last[1]) : item ? 'No results in the last 24 h' : 'Waiting for the next check';
-    return `<div class="rw-row">
-      <div style="flex:1; min-width:0;"><div><b>${rwEsc(i.ld)}</b> ${rwEsc(i.label || '')}</div><div style="font-size:13px;">${what}</div></div>
-      ${news.length ? `<button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='${JSON.stringify([i.ld])}'><span>Seen</span></button>` : ''}
-      <button type="button" class="btn-secondary" aria-label="Stop tracking ${rwEsc(i.ld)}" data-on-click="rwRemove" data-args='${JSON.stringify([i.ld])}'><span>&times;</span></button></div>`;
+      : ev.length ? 'Latest ' + rwEsc(rwWhen(ev[0][0]) + ' ' + ev[0][1]) : item ? 'No results in the last 24 h' : 'Waiting for the next check';
+    const open = rwOpenLd === i.ld && ev.length;
+    const detail = open ? '<div class="rw-detail">' + ev.map(e => `<div class="rw-ev"><b>${rwEsc(rwWhen(e[0]))} ${rwEsc(e[1])}</b>${isNew.has(rwEvKey(e)) ? ' <span class="rw-badge">NEW</span>' : ''}
+      <table>${(e[2] || []).map(t => { const f = rwFlag(t[1]); return `<tr${f ? ' class="rw-abn"' : ''}><td>${rwEsc(t[0])}</td><td>${rwEsc(String(t[1]).replace(/\s*Abnormal\s*$/i, ''))}${f ? ' ' + f : ''}</td></tr>`; }).join('')}</table></div>`).join('') + '</div>' : '';
+    return `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row">
+      <div style="flex:1; min-width:0;"><div><b>${rwEsc(i.label || '')}</b> ${rwEsc(i.ld)}</div><div style="font-size:13px;">${what}</div></div>
+      ${ev.length ? `<button type="button" class="btn-secondary" aria-expanded="${open ? 'true' : 'false'}" data-on-click="rwToggle" data-args='${JSON.stringify([i.ld])}'><span>${open ? 'Hide' : 'Results'}</span></button>` : ''}
+      ${news.length ? `<button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='${JSON.stringify([i.ld])}'><span>Seen</span></button>` : ''}</div>${detail}</div>`;
   });
-  document.getElementById('rwList').innerHTML = rows.join('') || '<p style="font-size:13px;">No patients tracked yet.</p>';
+  // everything from the server or eHIS is escaped (rwEsc); data-args only hold LD numbers checked by the server
+  document.getElementById('rwList').innerHTML = rows.join('') ||
+    '<p style="font-size:13px;">No tracked patients: My patients tabs with an eHIS ID (LD...) in Patient Demographic show here.</p>';
 }
 
-function openResultsWatchModal() {
+function rwToggle(ld) {
+  rwOpenLd = rwOpenLd === ld ? '' : ld;
+  rwRender();
+}
+
+// ld (from a notification about one patient): open that patient's results.
+async function openResultsWatchModal(ld) {
   const modal = document.getElementById('resultsWatchModal');
+  if (typeof ld === 'string' && /^[A-Z]{2}\d{6,10}$/.test(ld)) rwOpenLd = ld;
   modal.classList.add('active');
   openModalA11y(modal);
   rwRender();
-  rwRefresh(true);
+  await rwRefresh();
+  if (rwOpenLd) document.getElementById('rw-' + rwOpenLd)?.scrollIntoView({ block: 'start' });
 }
 
 function closeResultsWatchModal() {
@@ -209,85 +174,55 @@ function closeResultsWatchModal() {
   closeModalA11y(modal);
 }
 
-// On a work PC: make the key if needed, hand it to the PC helper, which saves it (encrypted
-// for this Windows user) and starts the 5-minute task.
-function rwSetUpPc(btn) {
-  if (!rwKeyText()) localStorage.setItem(RW_KEY, rwB64u(crypto.getRandomValues(new Uint8Array(32))));
+// On a work PC: the server makes a token for this account; the PC helper keeps it (DPAPI)
+// and starts the 5-minute task. Linking another PC unlinks the previous one.
+async function rwSetUpPc(btn) {
+  let token;
+  try { token = (await rwApi('pc', 'POST')).token; }
+  catch (err) { showToast('Could not set up: ' + err.message, 6000); return; }
   return ehisRequest('watch', btn, 'Set up on this PC', (d) => {
     showToast(d.ok ? `Tracker running on ${d.pc}.` + (d.ehisLogin ? '' : ' No eHIS login is saved on this PC: open eHIS > PC helper > Setup first.') : 'Setup failed: ' + (d.error || '?'), 8000);
-    setTimeout(() => rwRefresh(true), 20000);
-  }, null, '/' + rwKeyText());
+    setTimeout(rwRefresh, 20000);
+  }, null, '/' + token);
 }
 
 function rwStopPc(btn) {
   if (!confirm('Stop the results check on this PC?')) return;
+  rwApi('pc', 'DELETE').catch(() => {});   // unlinks the account's PC whichever PC this is
   return ehisRequest('watch', btn, 'Stop on this PC', (d) => showToast(d.ok ? 'Stopped on ' + d.pc + '.' : 'Could not stop: ' + (d.error || '?'), 6000), null, '/off');
-}
-
-async function rwShowQr() {
-  const box = document.getElementById('rwQr');
-  if (!box.hidden) { box.hidden = true; box.innerHTML = ''; return; }
-  await loadScript('./assets/qrcode.js');
-  const qr = qrcode(0, 'M');
-  qr.addData(new URL('./', location.href).href + '#pair=' + rwKeyText());
-  qr.make();
-  box.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 4 }) +
-    '<p style="font-size:12px;">Scan with the phone camera and open the link in Chrome. Anyone with this code can see your tracked patients\' result times - do not share it.</p>';
-  box.hidden = false;
-}
-
-function rwUnpair() {
-  if (!confirm('Forget the tracker on this device? (Results stop showing here; the PC keeps checking until you press Stop on that PC.)')) return;
-  localStorage.removeItem(RW_KEY);
-  localStorage.removeItem(RW_SEEN);
-  rwState = rwList = null;
-  rwRender();
 }
 
 async function rwEnablePush() {
   try {
     if ((await Notification.requestPermission()) !== 'granted') { showToast('Notifications are blocked for ED Doc in this browser.', 5000); return; }
     const reg = await navigator.serviceWorker.ready;
-    const { key } = await (await fetch('./api/relay?k=vapid', { cache: 'no-store' })).json();
+    const { key } = await rwApi('vapid');
     const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: rwUnB64(key) });
-    const keys = await rwKeys(rwKeyText());
-    const res = await fetch(`./api/relay?k=sub&id=${keys.id}`, { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
-    if (!res.ok) throw new Error('relay answered ' + res.status);
+    await rwApi('sub', 'POST', { endpoint: sub.endpoint });
     showToast('Notifications on: this device buzzes when new results arrive.', 5000);
   } catch (err) { showToast('Could not turn on notifications: ' + err.message, 6000); }
 }
 
-// Wipe Patient Data: empty the tracking list too (the PC's summary ages out in 24 h).
-async function wipeResultsTracker() {
-  localStorage.removeItem(RW_SEEN);
-  if (!rwKeyText()) return;
-  try { await rwEditList(items => items.splice(0)); } catch (err) { /* offline: the list expires in 24 h */ }
-}
+// Wipe Patient Data: forget what this device has seen (the tracked list is My patients).
+function wipeResultsTracker() { localStorage.removeItem(RW_SEEN); }
 
-// A phone opens ED Doc from the QR link: keep the key, drop it from the address bar.
-function rwPairFromLink() {
-  const m = /^#pair=([A-Za-z0-9_-]{43})$/.exec(location.hash);
-  if (!m) return false;
-  localStorage.setItem(RW_KEY, m[1]);
-  history.replaceState(null, '', location.pathname + location.search);
-  showToast('Paired: results from the work PC will show here.', 5000);
-  return true;
-}
-
-document.addEventListener('DOMContentLoaded', () => {
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   const modal = document.getElementById('resultsWatchModal');
   if (!modal) return;
   bindBackdropClose(modal, closeResultsWatchModal);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal.classList.contains('active') && !isTypingInField()) closeResultsWatchModal();
   });
-  if (rwPairFromLink() || location.hash === '#results') {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-    openResultsWatchModal();
-  } else rwRefresh(true);
+  const hash = /^#results(?:=([A-Z]{2}\d{6,10}))?$/.exec(location.hash);
+  if (hash) {
+    history.replaceState(null, '', location.pathname + location.search);
+    openResultsWatchModal(hash[1]);
+  } else rwRefresh();
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'OPEN_RESULTS') openResultsWatchModal();
+    if (e.data && e.data.type === 'OPEN_RESULTS') openResultsWatchModal(e.data.ld);
   });
+  window.addEventListener('ed-account', rwRefresh);
+  window.addEventListener('ed-mp-list', rwRender);   // My patients' tab list changed
   document.addEventListener('visibilitychange', () => { if (!document.hidden) rwRefresh(); });
   setInterval(() => { if (!document.hidden) rwRefresh(); }, 2 * 60000);
 });

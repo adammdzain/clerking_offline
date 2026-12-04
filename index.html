@@ -3043,7 +3043,25 @@
   <style id="results-watch">
     .rw-badge { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:#dc2626; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; }
     .rw-badge[hidden] { display:none; }
-    .rw-row { display:flex; flex-direction:row; gap:8px; align-items:center; padding:10px; margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
+    .mp-bar { display:flex; align-items:center; gap:8px; flex:1 0 100%; order:99; padding-top:6px; border-top:1px solid var(--border); min-width:0; }
+    html[data-theme] body > header:has(.mp-bar:not([hidden])) { flex-wrap: wrap; row-gap: 6px; }
+    .mp-bar[hidden] { display:none; }
+    .mp-tabs { display:flex; gap:6px; overflow-x:auto; flex:1; min-width:0; scrollbar-width:thin; }
+    .mp-tab { display:inline-flex; align-items:center; flex:0 0 auto; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
+    .mp-tab button { border:0; background:transparent; color:var(--text); font:inherit; font-size:13px; padding:6px 10px; cursor:pointer; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mp-tab .mp-x { padding:6px 8px 6px 0; color:var(--muted); }
+    .mp-tab.mp-cur { border-color:var(--accent); box-shadow:inset 0 -2px 0 var(--accent); }
+    .mp-tab.mp-cur button:first-child { font-weight:700; }
+    .mp-new { flex:0 0 auto; }
+    .mp-status, .mp-empty { font-size:12px; color:var(--muted); white-space:nowrap; }
+    .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
+    .rw-row { display:flex; flex-direction:row; gap:8px; align-items:center; padding:10px; }
+    .rw-detail { padding:0 10px 10px; font-size:13px; }
+    .rw-ev { margin-top:8px; }
+    .rw-ev table { width:100%; border-collapse:collapse; margin-top:2px; }
+    .rw-ev td { padding:2px 4px; border-top:1px solid var(--border); vertical-align:top; }
+    .rw-ev td:first-child { width:40%; }
+    .rw-abn td { color:var(--danger, #dc2626); font-weight:700; }
   </style>
   <style id="case-board">
     /* =======================================================
@@ -3782,7 +3800,14 @@
           <button type="button" role="menuitem" class="btn-secondary header-wipe" data-on-click="wipePatientData" data-args='[]' title="Wipe all patient data and saved draft from this device"><span>Wipe Patient Data</span></button>
         </div>
       </div>
+      <button type="button" id="accountBtn" class="btn-secondary" data-on-click="openAccountModal" data-args='[]' title="Sign in with Google (optional)"><span>Sign in</span></button>
       <button type="button" id="themeToggleBtn" class="btn-theme-toggle" data-on-click="toggleTheme" data-args='[]' title="Toggle Day / Night Mode (Ctrl+Shift+L)"><span>Day Mode</span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></button>
+    </div>
+    <!-- My patients (23-my-patients.js): inside the sticky header so the docked note panel starts below it -->
+    <div id="mpBar" class="mp-bar" hidden>
+      <div id="mpTabs" class="mp-tabs" role="tablist" aria-label="My patients"></div>
+      <button type="button" class="btn-secondary mp-new" data-on-click="mpNew" data-args='[]'><span>+ New patient</span></button>
+      <span id="mpStatus" class="mp-status" aria-live="polite"></span>
     </div>
   </header>
 
@@ -5944,30 +5969,61 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <!-- =======================================================
        PC HELPER (INSTALL) MODAL
        ======================================================= -->
+  <div id="accountModal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:520px; height:auto; max-height:94vh;">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Account</h2>
+          <p>Optional: your patients on every device you sign in to</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closeAccountModal" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
+        <div class="form-card" id="acctOutBox">
+          <div class="form-card-title"><span>Sign in with Google</span></div>
+          <p style="font-size:13px; margin:0 0 10px;">Is this your own device?</p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button type="button" class="btn-bt105" data-on-click="acctSignIn" data-args='[true]'><span>My own phone or computer - stay signed in</span></button>
+            <button type="button" class="btn-secondary" data-on-click="acctSignIn" data-args='[false]'><span>Shared PC - sign out after 30 min without use</span></button>
+          </div>
+          <p style="font-size:12px; margin:10px 0 0;">ED Doc works the same without signing in.</p>
+        </div>
+        <div id="acctInBox" hidden>
+          <div class="form-card">
+            <div class="form-card-title"><span>Signed in</span></div>
+            <p id="acctWho" style="font-size:14px; margin:0 0 4px; font-weight:600;"></p>
+            <p id="acctKind" style="font-size:13px; margin:0 0 10px;"></p>
+            <button type="button" class="btn-bt105" data-on-click="acctSignOut" data-args='[]'><span>Sign out</span></button>
+          </div>
+          <div class="form-card">
+            <div class="form-card-title"><span>Signed-in devices</span></div>
+            <ul id="acctSessions" style="font-size:13px; margin:0 0 10px; padding-left:18px;"></ul>
+            <button type="button" class="btn-secondary" data-on-click="acctSignOutAll" data-args='[]'><span>Sign out everywhere</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="resultsWatchModal" class="modal-backdrop">
     <div class="modal-dialog" style="max-width:640px; height:auto; max-height:94vh;">
       <div class="modal-header">
         <div class="modal-title-group">
           <h2>Results tracker</h2>
-          <p>New eHIS results for your patients, on the work PC and on your phone</p>
+          <p>New eHIS results for your patients, on every device you are signed in to</p>
         </div>
         <button type="button" class="modal-close-btn" data-on-click="closeResultsWatchModal" data-args='[]' aria-label="Close">&times;</button>
       </div>
       <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
-        <div class="form-card" id="rwUnpairedBox">
-          <div class="form-card-title"><span>Set up</span></div>
-          <p style="font-size:13px; margin:0 0 8px;">On a work PC with the PC helper: press Set up on this PC. That PC then checks your tracked patients' eHIS results every 5 minutes. Then pair your phone with the QR code shown here.</p>
-          <button type="button" class="btn-bt105" data-on-click="rwSetUpPc" data-args='[{"this": true}]'><span>Set up on this PC</span></button>
+        <div class="form-card" id="rwSignedOutBox">
+          <div class="form-card-title"><span>Sign in first</span></div>
+          <p style="font-size:13px; margin:0 0 8px;">The tracker follows the patients in your account (My patients). Sign in, then add patients with their eHIS ID (LD...) in Patient Demographic.</p>
+          <button type="button" class="btn-bt105" data-on-click="openAccountModal" data-args='[]'><span>Sign in</span></button>
         </div>
-        <div id="rwPairedBox" hidden>
+        <div id="rwSignedInBox" hidden>
           <div class="form-card">
-            <div class="form-card-title"><span>Patients</span></div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-              <input type="text" id="rwLd" placeholder="LD00123456" autocomplete="off" style="flex:1 1 120px;" aria-label="eHIS patient ID">
-              <input type="text" id="rwLabel" placeholder="Name or bed (optional)" autocomplete="off" style="flex:2 1 160px;" aria-label="Label">
-              <button type="button" class="btn-secondary" data-on-click="rwAddTyped" data-args='[]'><span>Add</span></button>
-              <button type="button" class="btn-secondary" data-on-click="rwAddCurrent" data-args='[]' title="Adds the patient in Patient Demographic"><span>Add current patient</span></button>
-            </div>
+            <div class="form-card-title"><span>Your patients</span></div>
+            <p style="font-size:12px; margin:0 0 8px;">Every My patients tab with an eHIS ID (LD...) is tracked. Discharge the tab to stop.</p>
             <div id="rwList"></div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               <button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='[]'><span>Mark all seen</span></button>
@@ -5976,16 +6032,13 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             <p id="rwPcLine" style="font-size:12px; margin:8px 0 0;"></p>
           </div>
           <div class="form-card">
-            <div class="form-card-title"><span>This device</span></div>
+            <div class="form-card-title"><span>Devices</span></div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn-secondary" id="rwPushBtn" data-on-click="rwEnablePush" data-args='[]'><span>Turn on notifications</span></button>
-              <button type="button" class="btn-secondary" data-on-click="rwShowQr" data-args='[]'><span>Pair a phone (QR)</span></button>
+              <button type="button" class="btn-secondary" id="rwPushBtn" data-on-click="rwEnablePush" data-args='[]'><span>Turn on notifications on this device</span></button>
               <button type="button" class="btn-secondary" data-on-click="rwSetUpPc" data-args='[{"this": true}]'><span>Set up on this PC</span></button>
               <button type="button" class="btn-secondary" data-on-click="rwStopPc" data-args='[{"this": true}]'><span>Stop on this PC</span></button>
-              <button type="button" class="btn-secondary" data-on-click="rwUnpair" data-args='[]'><span>Forget on this device</span></button>
             </div>
-            <div id="rwQr" hidden style="margin-top:10px; max-width:260px;"></div>
-            <p style="font-size:12px; margin:8px 0 0;">Only result times and panel names leave the PC, encrypted with a key only your paired devices hold. Notifications only say "new results".</p>
+            <p style="font-size:12px; margin:8px 0 0;">Set up on one work PC with the PC helper: it checks your patients' eHIS results every 5 minutes with its own eHIS session. Setting up another PC moves the checking there. Notifications show the patient's first name, the panels and how many results are abnormal - no values.</p>
           </div>
         </div>
       </div>
@@ -6133,6 +6186,8 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <script src="./assets/js/19-form-serial.js"></script>
   <script src="./assets/js/20-pc-helper.js"></script>
   <script src="./assets/js/21-results-watch.js"></script>
+  <script src="./assets/js/22-account.js"></script>
+  <script src="./assets/js/23-my-patients.js"></script>
   <script src="./assets/js/16-case-board.js"></script>
   <script src="./assets/js/17-session-restore.js"></script>
 </body>

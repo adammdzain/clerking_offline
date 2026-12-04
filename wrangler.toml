@@ -1,9 +1,13 @@
-# Cloudflare Pages config for the eddoc project: only the KV store the Results tracker relay
-# (functions/api/relay.js) uses. Deploy from the repo root so functions/ is picked up.
+# Cloudflare Pages config for the eddoc project: the accounts database (sign-in, My patients,
+# Results tracker). Deploy from the repo root so functions/ is picked up.
 name = "eddoc"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-11-01"
 
-[[kv_namespaces]]
-binding = "RELAY"
-id = "b2728927d5a544e7882be60424c3de7e"
+# Accounts (functions/api/auth, lib/session.js). Schema changes: add a file to migrations/ and
+# run `wrangler d1 migrations apply eddoc --remote`.
+[[d1_databases]]
+binding = "DB"
+database_name = "eddoc"
+database_id = "6ce67b93-850f-4db9-bfea-622adeb85736"
+migrations_dir = "migrations"

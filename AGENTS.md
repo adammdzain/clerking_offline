@@ -22,6 +22,7 @@ sometimes from different copies of this repo. Follow these steps so no one undoe
 1. Run the tests. Both must pass:
    - `node scripts/test_pc_helper.js`
    - `node scripts/test_serial.js`
+   - `node scripts/test_auth.js`, `node scripts/test_patients.js`, `node scripts/test_results_watch.js` (accounts, My patients, Results tracker; need Node 22+ for node:sqlite)
 2. If the PC helper version changes, keep `EHIS_HELPER_VERSION` in `assets/js/20-pc-helper.js`
    equal to `$HelperVersion` in `pc-helper/ehis-to-eddoc.ps1` (the build checks this).
 3. Commit with a clear message that says what changed and why. The next agent reads it.
