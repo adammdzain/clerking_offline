@@ -466,7 +466,7 @@ function applyEhisBase(d) {
   refreshSerialPreview();
   showToast((abnormal.length ? `${added} baseline${added === 1 ? '' : 's'} added (results before ${serialDateText(start)} ${serialTimeText(start)}).` : 'No abnormal first results this visit, so no baseline needed.') +
     (none.length ? ` No earlier result for: ${none.join(', ')}.` : '') +
-    (d.more ? ' eHIS has older pages that were not read in time; press again for more.' : ''), 9000);
+    (d.more ? ' This patient has a very long eHIS history: the oldest results were not read, so some tests may show no baseline.' : ''), 9000);
 }
 
 // Results always belong to the chart they came from: the eHIS patient (name, IC, RN)
