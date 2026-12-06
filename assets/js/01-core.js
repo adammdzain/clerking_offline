@@ -38,9 +38,9 @@ function cleanText(str) {
 // THE NOTE'S SECTIONS
 // A section is a heading at the left margin and the indented lines under it. Insert
 // writes a section in place: pressing it again replaces that section rather than adding
-// a second copy, and a new section goes where it belongs in the clinical order, not at
-// the bottom. Text with a heading the app does not know (typed notes, the timestamp)
-// is never moved or changed.
+// a second copy, and a new section goes at the bottom, in the order the doctor inserts
+// them (Demographics excepted: they always head the note). Text with a heading the app
+// does not know (typed notes, the timestamp) is never moved or changed.
 // ----------------------------------------------------
 function noteSectionAt(lines, start) {
   let end = start + 1;
@@ -48,25 +48,16 @@ function noteSectionAt(lines, start) {
   return end; // first line after the section's indented body
 }
 
-// Each known heading's place in the note. Lower comes first.
-function noteSectionRank(title) {
-  const exact = { 'History of Presenting Illness': 200, 'Physical Examination': 700 };
-  if (title in exact) return exact[title];
-  // The trauma format: Demographics, then these two.
-  const trauma = ['Primary Survey', 'Secondary Survey'];
-  if (trauma.includes(title)) return 200 + trauma.indexOf(title);
-  if (typeof EXAM_SYSTEMS !== 'undefined') {
-    const keys = Object.keys(EXAM_SYSTEMS);
-    const at = keys.findIndex(k => EXAM_SYSTEMS[k].noteHeader === title);
-    if (at >= 0) return 750 + at;
-  }
-  const base = { 'demographic-container': 100, 'routine-container': 300, 'history-container': 400, 'vitals-container': 500, 'exam-sections-container': 710, 'impression-container': 900 };
-  for (const cat of window.CLINICAL_TEMPLATES || []) {
-    if (!(cat.containerId in base) || typeof submenuNoteHeader !== 'function') continue;
-    const at = cat.submenus.findIndex(s => submenuNoteHeader(cat, s) === title);
-    if (at >= 0) return base[cat.containerId] + at;
-  }
-  return null;
+// A heading the app writes from a template tab (so not typed text or the timestamp).
+function isKnownNoteHeading(title) {
+  if (['History of Presenting Illness', 'Physical Examination', 'Primary Survey', 'Secondary Survey'].includes(title)) return true;
+  if (typeof EXAM_SYSTEMS !== 'undefined' && Object.values(EXAM_SYSTEMS).some(s => s.noteHeader === title)) return true;
+  return typeof submenuNoteHeader === 'function' && (window.CLINICAL_TEMPLATES || []).some(cat => cat.submenus.some(s => submenuNoteHeader(cat, s) === title));
+}
+
+function isDemographicsHeading(title) {
+  const cat = (window.CLINICAL_TEMPLATES || []).find(c => c.containerId === 'demographic-container');
+  return !!cat && typeof submenuNoteHeader === 'function' && cat.submenus.some(s => submenuNoteHeader(cat, s) === title);
 }
 
 // Every section in the note: { title, start, end } with line indexes.
@@ -99,11 +90,8 @@ function appendSection(title, parts) {
   if (existing) {
     lines.splice(existing.start, existing.end - existing.start, ...block);
   } else {
-    const rank = noteSectionRank(title);
-    const before = rank === null ? null : sections.find(s => {
-      const r = noteSectionRank(s.title);
-      return r !== null && r > rank;
-    });
+    // Demographics go above the first app-written section; everything else goes at the end.
+    const before = isDemographicsHeading(title) ? sections.find(s => isKnownNoteHeading(s.title)) : null;
     if (before) {
       const gapAbove = before.start > 0 && lines[before.start - 1].trim() ? [''] : [];
       lines.splice(before.start, 0, ...gapAbove, ...block, '');
