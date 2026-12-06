@@ -2,8 +2,8 @@
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const ctx = { console, document: { addEventListener() {} }, localStorage: {}, Date, Map, Set, JSON, Math, String, Array, Object };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/../assets/js/19-form-serial.js', 'utf8') + '\nthis.T={parseSerialRows,mergeSerialResults,serialValue,parseGemGases};', ctx);
-const { parseSerialRows, mergeSerialResults, serialValue, parseGemGases } = ctx.T;
+vm.runInContext(fs.readFileSync(__dirname + '/../assets/js/19-form-serial.js', 'utf8') + '\nthis.T={parseSerialRows,mergeSerialResults,serialValue,parseGemGases,pickSerialBaselines,serialOutOfRange};', ctx);
+const { parseSerialRows, mergeSerialResults, serialValue, parseGemGases, pickSerialBaselines, serialOutOfRange } = ctx.T;
 
 assert.strictEqual(serialValue('12.06 X10^9/L (4~10) Abnormal'), '12.06');
 assert.strictEqual(serialValue('> 90 (~)'), '>90');
@@ -113,4 +113,50 @@ mergeSerialResults(c2, g2.results);
 assert.strictEqual(c2.length, 2);
 assert.ok(!c2[0].cells.LAC, 'LAC not split into the 06:10 column');
 assert.strictEqual([c2[1].cells.BGPH, c2[1].cells.LAC].join(), '7.30,3.1');
+
+// ---- baseline (Flow Sheet cells: [at, code, name, value, visitAt, range]) ----
+assert.strictEqual(serialOutOfRange('27.00', '0 - 5'), true);
+assert.strictEqual(serialOutOfRange('2.13', '2.25 - 2.55'), true);
+assert.strictEqual(serialOutOfRange('<5', '0 - 5'), false);
+assert.strictEqual(serialOutOfRange('4+', ' - '), false);
+assert.strictEqual(serialOutOfRange('Negative', '0 - 5'), false);
+const ED = '04/12/2026 15:35', IP = '04/12/2026 21:39';
+const cells = [
+  ['04/12/2026 17:07', 'CREATININE', 'Creatinine', '300', ED, '44 - 106'],
+  ['05/12/2026 06:00', 'CREATININE', 'Creatinine', '250', IP, '44 - 106'],
+  ['21/01/2026 09:56', 'CREATININE', 'Creatinine', '110', '21/01/2026 09:10', '44 - 106'],   // latest before: abnormal itself, still the baseline
+  ['03/12/2024 09:38', 'CREATININE', 'Creatinine', '90', '03/12/2024 09:00', '44 - 106'],
+  ['04/12/2026 17:07', 'NA', 'Sodium', '140', ED, '136 - 145'],    // first normal, later abnormal: no baseline
+  ['05/12/2026 06:00', 'NA', 'Sodium', '130', IP, '136 - 145'],
+  ['21/01/2026 09:56', 'NA', 'Sodium', '139', '21/01/2026 09:10', '136 - 145'],
+  ['05/12/2026 06:00', 'ALT', 'Alanine Transaminase', '80', IP, '0 - 55'],   // first done on the ward: still this visit
+  ['20/04/2020 16:06', 'ALT', 'Alanine Transaminase', '30', '20/04/2020 15:00', '0 - 55'],
+  ['04/12/2026 17:07', 'NEUTCO', 'Neutrophil Count', '12.1', ED, '2 - 7'],
+  ['04/12/2026 17:07', 'NEUTP', 'Neutrophil %', '80', ED, '40 - 80'],
+  ['28/09/2026 15:14', 'NEUTCO', 'Neutrophil Count', '9.0', '28/09/2026 14:00', '2 - 7'],
+  ['28/09/2026 15:14', 'NEUTP', 'Neutrophil %', '70', '28/09/2026 14:00', '40 - 80'],
+  ['04/12/2026 17:07', 'ALB', 'Albumin', '30', ED, '35 - 50'],
+  ['04/12/2026 17:07', 'GLO', 'Globulin', '30', ED, '20 - 35'],
+  ['26/04/2020 00:12', 'ALB', 'Albumin', '40', '25/04/2020 23:39', '35 - 50'],
+  ['26/04/2020 00:11', 'GLO', 'Globulin', '35', '25/04/2020 23:39', '20 - 35'],
+  ['04/12/2026 17:07', 'C-REACTIVE', 'C-Reactive Protein (CRP)', '27.00', ED, '0 - 5'],   // abnormal, nothing earlier
+  ['04/12/2026 17:07', 'XURIC', 'Uric Acid', '600', ED, '200 - 420'],   // matched by name
+  ['21/01/2026 09:56', 'XURIC', 'Uric Acid', '400', '21/01/2026 09:10', '200 - 420'],
+  ['04/12/2026 17:07', 'PH URINE', 'Ph Urine', '9', ED, '5 - 8'],      // urine: never
+  ['21/01/2026 09:56', 'PH URINE', 'Ph Urine', '6', '21/01/2026 09:10', '5 - 8'],
+  ['04/12/2026 17:30', 'ANA', 'ANa+', '120', ED, '136 - 145'],          // blood gas: never
+  ['21/01/2026 09:56', 'ANA', 'ANa+', '139', '21/01/2026 09:10', '136 - 145']
+];
+const pb = pickSerialBaselines(cells, '2026-12-04T17:07');
+assert.strictEqual(pb.start, '2026-12-04T15:35', 'visit = earliest ED/ward visit time');
+assert.strictEqual(JSON.stringify(pb.base.CREAT), '{"v":"110","d":"21/01/26"}');
+assert.ok(!pb.base.NA, 'first result normal: no baseline');
+assert.strictEqual(pb.base.ALT.v + ' ' + pb.base.ALT.d, '30 20/04/20');
+assert.strictEqual(pb.base.NEU.v + ' ' + pb.base.NEU.d, '9.0 (70%) 28/09/26');
+assert.strictEqual(pb.base.ALBGLO.v, '40/35', 'halves 1 min apart join');
+assert.strictEqual(pb.base.URIC.v, '400');
+assert.ok(!pb.base.CRP && pb.abnormal.includes('CRP'), 'abnormal without an earlier result');
+assert.strictEqual(Object.keys(pb.base).sort().join(), 'ALBGLO,ALT,CREAT,NEU,URIC', 'no urine / blood gas rows');
+assert.strictEqual(pickSerialBaselines(cells, '2026-12-06T00:00').start, '', 'no results this visit');
+assert.strictEqual(pickSerialBaselines(cells, '').start, '');
 console.log('serial chart self-check: all passed');

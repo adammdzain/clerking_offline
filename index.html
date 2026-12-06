@@ -3763,6 +3763,9 @@
     .serial-grid thead input { display: block; font-weight: 600; }
     .serial-del { display: block; width: 100%; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 2px 0; }
     .serial-del:hover { color: var(--text); }
+    .serial-grid .serial-basehead { padding: 3px 5px; font-weight: 600; font-size: 11px; }
+    .serial-grid td.serial-base input { display: block; }
+    .serial-grid td.serial-base input[data-field="d"] { font-size: 10px; color: var(--muted); padding-top: 0; }
   </style>
   <script src="./assets/js/00-theme-init.js"></script>
   <script src="./assets/js/00-handover.js"></script>
@@ -5925,6 +5928,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" id="btnSerialLabs" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="getSerialLabs" data-args='[]'><span>Get Ix from eHIS/Gemweb</span></button>
+              <button type="button" id="btnSerialBase" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="getSerialBaseline" data-args='[]' title="Earlier results (before this visit) for tests whose first result this visit is abnormal"><span>Get baseline</span></button>
               <button type="button" class="btn-secondary" data-on-click="addSerialColumn" data-args='[]'><span>Add column</span></button>
               <button type="button" class="btn-secondary" data-on-click="clearSerialPatient" data-args='[]'><span>Clear this patient</span></button>
             </div>

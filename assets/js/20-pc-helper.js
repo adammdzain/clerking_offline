@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.12.4.3';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.12.6.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';

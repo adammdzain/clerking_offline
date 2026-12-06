@@ -114,12 +114,17 @@ function parseSerialRows(rows, now) {
     if (y) { Object.assign(x.p, y.p); y.gone = true; x.also = (x.also || []).concat(y.at); }
   }
   const results = list.filter(x => !x.gone).map(({ at, key, p, also }) => {
-    let value = p[''] || '';
-    if (key === 'NEU' || key === 'LYMP') value = p.abs && p.pct ? `${p.abs} (${p.pct}%)` : (p.abs || (p.pct ? p.pct + '%' : ''));
-    if (key === 'ALBGLO') value = `${p.a || ''}/${p.b || ''}`;
+    const value = serialJoin(key, p);
     return also ? { at, key, value, also } : { at, key, value };
   });
   return { results, others };
+}
+
+// Two-part results as printed: NEU/LYMP "abs (pct%)", ALB/GLO "a/b"; others are one value
+function serialJoin(key, p) {
+  if (key === 'NEU' || key === 'LYMP') return p.abs && p.pct ? `${p.abs} (${p.pct}%)` : (p.abs || (p.pct ? p.pct + '%' : ''));
+  if (key === 'ALBGLO') return `${p.a || ''}/${p.b || ''}`;
+  return p[''] || '';
 }
 
 // Place results into columns. A result joins the first column that started at most 24 h
@@ -181,6 +186,69 @@ function parseGemGases(gas, rn) {
     results.push({ at: g.at, key: 'BGTIME', value: serialTimeText(g.at) + (/arterial/i.test(g.src || '') ? ' ABG' : ''), draw }, ...vals);
   }
   return { results, count, who: [...who] };
+}
+
+// ---- Baseline: eHIS Flow Sheet (helper "base" mode, eddoc-ehis://base/<nonce>/<RN>) ----
+// The helper sends this patient's lab results as [at, code, name, value, visitAt, range]
+// (dates dd/mm/yyyy HH:mm, range "lo - hi"). eHIS result codes -> [row, part];
+// blood gas and urine rows have no entry, so they never get a baseline.
+const SERIAL_BASE_CODES = {
+  HWBC: ['TWC'], NEUTCO: ['NEU', 'abs'], NEUTP: ['NEU', 'pct'], LYMCO: ['LYMP', 'abs'], LYMP: ['LYMP', 'pct'],
+  HGB: ['HB'], MCV: ['MCV'], MCH: ['MCH'], HCT: ['HCT'], PLT: ['PLT'], 'C-REACTIVE': ['CRP'],
+  NA: ['NA'], K: ['K'], CLORIDE: ['CL'], UREA: ['UREA'], CREATININE: ['CREAT'], CALCIUM: ['CA'], PO4: ['PHOS'], MG: ['MG'],
+  FBS: ['FBS'], RBS: ['RBS'], HBA1C: ['HBA1C'], BILT: ['TB'], DBIL: ['DB'], ALT: ['ALT'], ALP: ['ALP'],
+  ALB: ['ALBGLO', 'a'], GLO: ['ALBGLO', 'b'], TG: ['TG'], CHOL: ['TC'], HDL: ['HDL'], LDL: ['LDL'],
+  AST: ['AST'], LDH: ['LDH'], CK: ['CK'], PTIME: ['PT'], PTT: ['PTT'], INR: ['INR']
+};
+// shortcut: codes of these were not seen on a real chart yet, so they match by name; add the code once seen
+const SERIAL_BASE_NAMES = [[/^(erythrocyte sed|esr)/i, 'ESR'], [/^retic/i, 'RETICS'], [/^uric/i, 'URIC'], [/^amylase/i, 'AMYLASE']];
+
+function serialFromDmy(s) {
+  const m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)$/.exec(String(s || '').trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}` : '';
+}
+// eHIS writes "Abnormal" exactly when a value is outside its range (checked against eHIS, 40/40)
+function serialOutOfRange(value, range) {
+  const x = parseFloat(String(value).replace(/^[<>]=?/, ''));
+  const m = /^\s*(-?[\d.]*)\s*-\s*(-?[\d.]*)\s*$/.exec(range || '');
+  if (isNaN(x) || !m) return false;
+  return (m[1] !== '' && x < +m[1]) || (m[2] !== '' && x > +m[2]);
+}
+
+// This visit starts at the earliest visit/admission time of any result from the chart's first
+// column on (ED and ward encounters count as one stay). A test whose FIRST result this visit is
+// abnormal gets its latest result from before that start, whatever its value or age.
+function pickSerialBaselines(cells, firstAt) {
+  const rs = [];
+  for (const c of Array.isArray(cells) ? cells : []) {
+    if (!Array.isArray(c)) continue;
+    let map = SERIAL_BASE_CODES[c[1]];
+    if (!map) { const n = SERIAL_BASE_NAMES.find(([re]) => re.test(c[2] || '')); if (n) map = [n[1]]; }
+    const at = serialFromDmy(c[0]), value = serialValue(c[3]);
+    if (!map || !at || !value) continue;
+    rs.push({ at, key: map[0], part: map[1] || '', value, visit: serialFromDmy(c[4]) || at, abn: serialOutOfRange(value, c[5]) });
+  }
+  const now = firstAt ? rs.filter(r => r.at >= firstAt) : [];
+  if (!now.length) return { start: '', base: {}, abnormal: [] };
+  const start = now.reduce((a, r) => (r.visit < a ? r.visit : a), now[0].visit);
+  const base = {}, abnormal = [];
+  for (const key of new Set(now.map(r => r.key))) {
+    const mine = rs.filter(r => r.key === key);
+    const firstAbn = [...new Set(mine.map(r => r.part))].some(p => {
+      const f = mine.filter(r => r.part === p && r.at >= start).sort((a, b) => a.at.localeCompare(b.at))[0];
+      return f && f.abn;
+    });
+    if (!firstAbn) continue;
+    abnormal.push(key);
+    const before = mine.filter(r => r.at < start).sort((a, b) => b.at.localeCompare(a.at));
+    if (!before.length) continue;
+    const at = before[0].at, t = serialParse(at), p = {};
+    // halves of one draw can carry slightly different times (see parseSerialRows)
+    for (const r of before) if (!(r.part in p) && t - serialParse(r.at) <= 2 * 3600 * 1000) p[r.part] = r.value;
+    const d = serialParse(at);
+    base[key] = { v: serialJoin(key, p), d: `${serialPad(d.getDate())}/${serialPad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}` };
+  }
+  return { start, base, abnormal };
 }
 
 // ---- Storage: one record per patient RN, dropped 72 hours after its last change ----
@@ -261,7 +329,9 @@ function renderSerialForm() {
   document.getElementById('serial_rn').value = s.rn || '';
   document.getElementById('serial_ic').value = s.ic || '';
   const cols = s.cols;
-  let html = '<thead><tr><th class="serial-rowhead">IX</th>';
+  const base = s.base || {};
+  const hasBase = serialHasBase(base);
+  let html = '<thead><tr><th class="serial-rowhead">IX</th>' + (hasBase ? '<th class="serial-basehead">BASELINE</th>' : '');
   cols.forEach((c, i) => {
     html += `<th><input data-col="${i}" data-field="date" value="${escapeHtml(c.date)}" aria-label="Column ${i + 1} date" placeholder="DD/MM/YYYY">` +
       `<input data-col="${i}" data-field="time" value="${escapeHtml(c.time)}" aria-label="Column ${i + 1} time" placeholder="HH:MM">` +
@@ -272,6 +342,11 @@ function renderSerialForm() {
   for (const [key, label, g] of SERIAL_ROWS) {
     const first = g !== group; group = g;
     html += `<tr${first ? ' class="serial-group"' : ''}><th class="serial-rowhead">${first ? `<b>${escapeHtml(g)}</b> ` : ''}${escapeHtml(label)}</th>`;
+    if (hasBase) {
+      const b = base[key] || {};
+      html += `<td class="serial-base"><input data-base="${key}" data-field="v" value="${escapeHtml(b.v || '')}" aria-label="${escapeHtml(g + ' ' + label)} baseline">` +
+        `<input data-base="${key}" data-field="d" value="${escapeHtml(b.d || '')}" aria-label="${escapeHtml(g + ' ' + label)} baseline date"></td>`;
+    }
     cols.forEach((c, i) => {
       html += `<td><input data-col="${i}" data-key="${key}" value="${escapeHtml(c.cells[key] || '')}" aria-label="${escapeHtml(g + ' ' + label)} column ${i + 1}"></td>`;
     });
@@ -280,8 +355,8 @@ function renderSerialForm() {
   html += '</tbody>';
   // every value from eHIS or storage went through escapeHtml; keys and indexes are our own constants
   document.getElementById('serialGrid').innerHTML = html;
-  document.getElementById('serialEmpty').style.display = cols.length ? 'none' : '';
-  const pages = Math.max(1, Math.ceil(cols.length / SERIAL_COLS_PER_PAGE));
+  document.getElementById('serialEmpty').style.display = cols.length || hasBase ? 'none' : '';
+  const pages = Math.max(1, Math.ceil(cols.length / serialPerPage(base)));
   document.getElementById('serialCount').textContent = `${cols.length} column${cols.length === 1 ? '' : 's'} \u2022 ${pages} page${pages === 1 ? '' : 's'}`;
   const others = s.others || [];
   const box = document.getElementById('serialOthers');
@@ -293,6 +368,15 @@ function renderSerialForm() {
 
 function onSerialGridInput(e) {
   const el = e.target;
+  if (serialState && el.dataset && el.dataset.base) {
+    const base = serialState.base || (serialState.base = {});
+    const b = base[el.dataset.base] || (base[el.dataset.base] = { v: '', d: '' });
+    b[el.dataset.field] = el.value.trim();
+    if (!b.v && !b.d) delete base[el.dataset.base];
+    saveSerialChart();
+    debouncedSerialRefresh();
+    return;
+  }
   if (!serialState || !el.dataset || el.dataset.col === undefined) return;
   const col = serialState.cols[+el.dataset.col];
   if (!col) return;
@@ -351,6 +435,40 @@ function getSerialLabs() {
   return ehisRequest('labs', document.getElementById('btnSerialLabs'), 'Get Ix from eHIS/Gemweb', applyEhisLabs);
 }
 
+function serialHasBase(base) { return Object.values(base || {}).some(b => b && (b.v || b.d)); }
+// the baseline column takes one of the 11 result columns on every page
+function serialPerPage(base) { return serialHasBase(base) ? SERIAL_COLS_PER_PAGE - 1 : SERIAL_COLS_PER_PAGE; }
+
+// Looks up the chart's own patient (RN), never whichever chart is open in eHIS.
+function getSerialBaseline() {
+  const rn = ((serialState && serialState.rn) || '').replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{6,10}$/.test(rn)) { showToast('Baseline needs the patient\'s RN (e.g. LD00001234) on the chart.', 6000); return; }
+  if (!serialState.cols.some(c => c.at)) { showToast('Press Get Ix from eHIS/Gemweb first: baselines are for this visit\'s results.', 6000); return; }
+  return ehisRequest('base', document.getElementById('btnSerialBase'), 'Get baseline', applyEhisBase,
+    () => showToast('No answer from eHIS. This needs PC helper 2026.12.6.1 or newer (eHIS > PC helper), with eHIS open on this PC.', 8000), '/' + rn);
+}
+
+function applyEhisBase(d) {
+  if (!serialState || serialStorageKey(d.hospitalId) !== serialStorageKey(serialState.rn)) {
+    showToast('eHIS answered for a different patient - nothing added.', 6000);
+    return;
+  }
+  const firstAt = serialState.cols.map(c => c.at).filter(Boolean).sort()[0] || '';
+  const { start, base, abnormal } = pickSerialBaselines(d.cells, firstAt);
+  if (!start) { showToast('eHIS has no lab results for this visit yet.', 6000); return; }
+  const mine = serialState.base || (serialState.base = {});
+  let added = 0;
+  for (const [k, b] of Object.entries(base)) if (!mine[k] || !mine[k].v) { mine[k] = b; added++; }   // typed or earlier values stay
+  const label = k => (SERIAL_ROWS.find(r => r[0] === k) || [k, k])[1];
+  const none = abnormal.filter(k => !base[k]).map(label);
+  saveSerialChart();
+  renderSerialForm();
+  refreshSerialPreview();
+  showToast((abnormal.length ? `${added} baseline${added === 1 ? '' : 's'} added (results before ${serialDateText(start)} ${serialTimeText(start)}).` : 'No abnormal first results this visit, so no baseline needed.') +
+    (none.length ? ` No earlier result for: ${none.join(', ')}.` : '') +
+    (d.more ? ' eHIS has older pages that were not read in time; press again for more.' : ''), 9000);
+}
+
 // Results always belong to the chart they came from: the eHIS patient (name, IC, RN)
 // replaces whoever the form showed, and that patient's saved chart is continued.
 function applyEhisLabs(d) {
@@ -398,7 +516,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function getSerialFormData() {
   const s = serialState || newSerialState();
-  return { name: s.name, rn: s.rn, ic: s.ic, cols: s.cols.map(c => ({ date: c.date, time: c.time, cells: { ...c.cells } })) };
+  return { name: s.name, rn: s.rn, ic: s.ic, base: { ...(s.base || {}) }, cols: s.cols.map(c => ({ date: c.date, time: c.time, cells: { ...c.cells } })) };
 }
 
 async function generateSerialPdfBlob(data) {
@@ -412,7 +530,9 @@ async function generateSerialPdfBlob(data) {
   const warnings = [];
   // cleanFormDataForPdf turns arrays into index-keyed objects
   const cols = Object.values(data.cols || {});
-  const pages = Math.max(1, Math.ceil(cols.length / SERIAL_COLS_PER_PAGE));
+  const base = data.base || {};
+  const per = serialPerPage(base), skip = SERIAL_COLS_PER_PAGE - per;   // skip = 1: column 1 holds the baseline
+  const pages = Math.max(1, Math.ceil(cols.length / per));
 
   // Grid from the template's vector lines (PyMuPDF): row tops (DATE, blank, TIME, then
   // the 54 test rows) and the 11 equal result columns (template edited so they are all 38.1pt;
@@ -461,7 +581,20 @@ async function generateSerialPdfBlob(data) {
     put(data.ic || '', 330, 101.3, 9, 234, false, 'IC');
     if (pages > 1) put(`Page ${p + 1} of ${pages}`, 34, 811 + 8, 7, 100, false, 'Page');
 
-    cols.slice(p * SERIAL_COLS_PER_PAGE, (p + 1) * SERIAL_COLS_PER_PAGE).forEach((c, i) => {
+    if (skip) {
+      // baseline on every page: value on top, its date small underneath
+      const x = COL_X[0] + 1, w = COL_X[1] - COL_X[0] - 2;
+      put('BASELINE', x, ROW_TOP[0] + 8.9, 7, w, true, 'Baseline');
+      SERIAL_ROWS.forEach(([key, label], r) => {
+        const b = base[key];
+        if (!b) return;
+        const top = ROW_TOP[3 + r];
+        put(b.v, x, top + 5.4, 6, w, 'line', label + ' baseline');
+        put(b.d, x, top + 10.9, 4.5, w, 'line', label + ' baseline date');
+      });
+    }
+    cols.slice(p * per, (p + 1) * per).forEach((c, j) => {
+      const i = j + skip;
       const x = COL_X[i] + 1, w = COL_X[i + 1] - COL_X[i] - 2;
       put(c.date, x, ROW_TOP[0] + 8.9, 7, w, true, 'Date');
       put(c.time, x, ROW_TOP[2] + 8.9, 7, w, true, 'Time');

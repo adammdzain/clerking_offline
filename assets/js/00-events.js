@@ -36,7 +36,7 @@
     'togglePat301MobileView', 'toggleQeChip', 'toggleRa301MobileView', 'toggleRujukanMobileView',
     'toggleSurveyNormal', 'toggleTheme', 'toggleVoiceDictation', 'triggerPWAInstall',
     'undoExamAction', 'undoTraumaPin', 'wipePatientData',
-    'addSerialColumn', 'clearSerialPatient', 'closeSerialModal', 'downloadSerialPdf', 'getSerialLabs',
+    'addSerialColumn', 'clearSerialPatient', 'closeSerialModal', 'downloadSerialPdf', 'getSerialBaseline', 'getSerialLabs',
     'openOrShareSerialPdf', 'openSerialModal', 'printSerialPdf', 'refreshSerialPreview',
     'openEdFormsModal', 'closeEdFormsModal', 'printEdForm',
     'toggleSerialMobileView', 'openEhis', 'orderBloods', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
