@@ -174,11 +174,14 @@ function mergeSerialResults(cols, results) {
 // leading zeros; anything else (other numbers, blank IDs) is not this patient's and is dropped.
 const SERIAL_GAS = [['PH', 'BGPH'], ['PCO2', 'PCO2'], ['PO2', 'PO2'], ['HCO3-(C)', 'HCO3'], ['GLU', 'BGGLU'], ['LAC', 'LAC']];
 function gemIdDigits(id) { return String(id || '').trim().replace(/^[A-Za-z]+/, '').replace(/^0+/, ''); }
-function parseGemGases(gas, rn) {
+// acc: this patient's eHIS specimen numbers (helper 2026.12.6.2+) - staff often scan the VBG/ABG
+// order label instead of typing the RN, so the gas carries that number.
+function parseGemGases(gas, rn, acc) {
   const want = gemIdDigits(rn), results = [], who = new Set();
+  const mineAcc = new Set((Array.isArray(acc) ? acc : []).map(a => String(a).trim()).filter(Boolean));
   let count = 0;
   for (const g of Array.isArray(gas) ? gas : []) {
-    if (!g || !want || gemIdDigits(g.pid) !== want || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(g.at || '')) continue;
+    if (!g || !want || (gemIdDigits(g.pid) !== want && !mineAcc.has(String(g.pid || '').trim())) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(g.at || '')) continue;
     const draw = 'gas|' + g.at;
     const vals = SERIAL_GAS.filter(([n]) => g.v && g.v[n]).map(([n, key]) => ({ at: g.at, key, value: String(g.v[n]), draw }));
     if (!vals.length) continue;
@@ -484,7 +487,7 @@ function applyEhisLabs(d) {
   serialState.name = d.name || serialState.name;
   serialState.ic = d.nric || d.altId || serialState.ic;
   const { results, others } = parseSerialRows(d.rows, d.now);
-  const gas = parseGemGases(d.gas, rn);
+  const gas = parseGemGases(d.gas, rn, d.acc);
   const { added, skipped } = mergeSerialResults(serialState.cols, results.concat(gas.results));
   const seen = new Set((serialState.others || []).map(o => o.at + '|' + o.label));
   serialState.others = (serialState.others || []).concat(others.filter(o => !seen.has(o.at + '|' + o.label)));
