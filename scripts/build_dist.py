@@ -90,7 +90,11 @@ def build_helper_zip():
     # the installed helper's order picker reads this to offer an update
     with open(os.path.join(DIST, "downloads", "pc-helper-version.txt"), "w", encoding="ascii") as fh:
         fh.write(ps_ver + "\n")
-    return f"{HELPER_ZIP} ({len(names)} files, helper {ps_ver})"
+    # SSH setup for a new work PC (install.bat fetches the 33 MB Bitvise installer itself: Pages caps files at 25 MiB)
+    ssh_dir = os.path.join(ROOT, "bitvise-setup")
+    ssh_out = os.path.join(DIST, "downloads", "eddoc-pc-ssh-setup.zip")
+    subprocess.run(["zip", "-q", "-j", "-X", "-D", "-P", password, ssh_out] + [os.path.join(ssh_dir, n) for n in ("install.bat", "bss-settings.wst")], check=True)
+    return f"{HELPER_ZIP} ({len(names)} files, helper {ps_ver}) + downloads/eddoc-pc-ssh-setup.zip"
 
 
 if __name__ == "__main__":

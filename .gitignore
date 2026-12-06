@@ -15,3 +15,6 @@ __pycache__/
 # Work-PC helper: eHIS addresses and scripts, never public. Shipped only as the
 # password-protected zip that build_dist.py puts in dist/downloads/.
 pc-helper/
+
+# Bitvise SSH setup for new work PCs (zipped with a password by build_dist.py)
+bitvise-setup/
