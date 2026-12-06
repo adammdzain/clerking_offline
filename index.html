@@ -6024,6 +6024,20 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
           </div>
           <p style="font-size:12px; margin:10px 0 0;">ED Doc works the same without signing in.</p>
         </div>
+        <div class="form-card" id="acctPwBox">
+          <div class="form-card-title"><span>Or sign in with your ID and password</span></div>
+          <div style="display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; font-size:13px; margin-bottom:10px;">
+            <label for="acctUser">ID</label><input type="text" id="acctUser" autocomplete="username" autocapitalize="none" spellcheck="false">
+            <label for="acctPw">Password</label><input type="password" id="acctPw" autocomplete="current-password">
+            <label for="acctNewPw" class="acct-new" hidden>New password</label><input type="password" id="acctNewPw" class="acct-new" autocomplete="new-password" placeholder="at least 10 characters" hidden>
+            <label for="acctNewPw2" class="acct-new" hidden>Repeat it</label><input type="password" id="acctNewPw2" class="acct-new" autocomplete="new-password" hidden>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button type="button" class="btn-bt105" data-on-click="acctPwSignIn" data-args='[true]'><span>My own phone or computer - stay signed in</span></button>
+            <button type="button" class="btn-secondary" data-on-click="acctPwSignIn" data-args='[false]'><span>Shared PC - sign out after 30 min without use</span></button>
+          </div>
+          <p style="font-size:12px; margin:10px 0 0;">Your ID comes from the admin. On a shared PC, if Chrome offers to save the password, choose <b>Never</b>.</p>
+        </div>
         <div id="acctInBox" hidden>
           <div class="form-card">
             <div class="form-card-title"><span>Signed in</span></div>
@@ -6035,6 +6049,16 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             <div class="form-card-title"><span>Signed-in devices</span></div>
             <ul id="acctSessions" style="font-size:13px; margin:0 0 10px; padding-left:18px;"></ul>
             <button type="button" class="btn-secondary" data-on-click="acctSignOutAll" data-args='[]'><span>Sign out everywhere</span></button>
+          </div>
+          <div class="form-card" id="acctAdminBox" hidden>
+            <div class="form-card-title"><span>ID and password accounts (admin)</span></div>
+            <div style="display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; font-size:13px; margin-bottom:8px;">
+              <label for="acctMkUser">ID</label><input type="text" id="acctMkUser" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ali (small letters, digits, . - _)">
+              <label for="acctMkName">Name</label><input type="text" id="acctMkName" autocomplete="off" placeholder="e.g. Dr Ali">
+            </div>
+            <button type="button" class="btn-bt105" data-on-click="acctAdminCreate" data-args='[]'><span>Make account</span></button>
+            <p id="acctAdminOut" style="font-size:13px; margin:10px 0 0; white-space:pre-line;" hidden></p>
+            <ul id="acctAdminList" style="font-size:13px; margin:10px 0 0; padding-left:18px;"></ul>
           </div>
         </div>
       </div>

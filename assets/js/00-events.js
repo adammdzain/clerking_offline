@@ -42,6 +42,7 @@
     'toggleSerialMobileView', 'openEhis', 'orderBloods', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
     'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle',
     'openAccountModal', 'closeAccountModal', 'acctSignIn', 'acctSignOut', 'acctSignOutAll',
+    'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
     'mpOpen', 'mpNew', 'mpDelete', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
     // schema_editor.html and schema-editor.js

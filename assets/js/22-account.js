@@ -14,7 +14,7 @@ let acctLastPing = 0;
 function acctGet() { try { return JSON.parse(localStorage.getItem(ACCT_KEY)) || null; } catch (e) { return null; } }
 function acctSet(a) {
   const was = !!acctGet();
-  if (a) localStorage.setItem(ACCT_KEY, JSON.stringify({ email: a.email, name: a.name || '', trusted: !!a.trusted }));
+  if (a) localStorage.setItem(ACCT_KEY, JSON.stringify({ email: a.email || '', username: a.username || '', name: a.name || '', trusted: !!a.trusted, admin: !!a.admin }));
   else localStorage.removeItem(ACCT_KEY);
   acctRender();
   // My patients (23-my-patients.js) shows its tabs, or takes the account's patient off this device
@@ -34,21 +34,24 @@ async function acctCheck() {
   catch (e) { /* offline or server problem: header keeps the cached state */ }
 }
 
-function acctFirstName(a) { return (a.name || a.email).split(/[\s@]/)[0]; }
+function acctFirstName(a) { return (a.name || a.email || a.username).replace(/^dr\.?\s+/i, '').split(/[\s@]/)[0]; }
+function acctId(a) { return a.email || 'ID ' + a.username; }
 
 function acctRender() {
   const a = acctGet();
   const btn = document.getElementById('accountBtn');
   if (btn) {
     btn.querySelector('span').textContent = a ? acctFirstName(a) : 'Sign in';
-    btn.title = a ? `Signed in as ${a.email}` + (a.trusted ? '' : ' (shared PC: signs out after 30 min without use)') : 'Sign in with Google (optional)';
+    btn.title = a ? `Signed in as ${acctId(a)}` + (a.trusted ? '' : ' (shared PC: signs out after 30 min without use)') : 'Sign in (optional)';
   }
   const modal = document.getElementById('accountModal');
   if (!modal || !modal.classList.contains('active')) return;
   document.getElementById('acctOutBox').hidden = !!a;
+  document.getElementById('acctPwBox').hidden = !!a;
+  document.getElementById('acctAdminBox').hidden = !(a && a.admin);
   document.getElementById('acctInBox').hidden = !a;
   if (a) {
-    document.getElementById('acctWho').textContent = `${a.name ? a.name + ' - ' : ''}${a.email}`;
+    document.getElementById('acctWho').textContent = `${a.name ? a.name + ' - ' : ''}${acctId(a)}`;
     document.getElementById('acctKind').textContent = a.trusted
       ? 'This is your own device: you stay signed in.'
       : 'Shared PC: you are signed out after 30 minutes without use, and when Chrome is closed.';
@@ -60,7 +63,7 @@ function openAccountModal() {
   modal.classList.add('active');
   openModalA11y(modal);
   acctRender();
-  if (acctGet()) acctCheck().then(() => { acctRender(); if (acctGet()) acctLoadSessions(); });
+  if (acctGet()) acctCheck().then(() => { acctRender(); if (acctGet()) acctLoadSessions(); if ((acctGet() || {}).admin) acctAdminLoad(); });
 }
 
 function closeAccountModal() {
@@ -72,6 +75,78 @@ function closeAccountModal() {
 function acctSignIn(trust) {
   if (!navigator.onLine) { showToast('Signing in needs the internet.', 4000); return; }
   location.href = './api/auth/start?trust=' + (trust ? '1' : '0');
+}
+
+// ID + password. A temporary password from the admin must be replaced first (the server answers
+// 403 mustChange; the New password boxes then show and the next press sends them too).
+async function acctPost(path, body) {
+  const res = await fetch('./api/auth/' + path, { method: 'POST', cache: 'no-store', credentials: 'same-origin',
+    headers: { 'x-eddoc': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+async function acctPwSignIn(trust) {
+  if (!navigator.onLine) { showToast('Signing in needs the internet.', 4000); return; }
+  const v = id => document.getElementById(id).value;
+  const body = { username: v('acctUser').trim(), password: v('acctPw'), trust: !!trust };
+  if (!body.username || !body.password) { showToast('Enter your ID and password.', 4000); return; }
+  const changing = !document.getElementById('acctNewPw').hidden;
+  if (changing) {
+    if (v('acctNewPw') !== v('acctNewPw2')) { showToast('The two new passwords are not the same.', 5000); return; }
+    body.newPassword = v('acctNewPw');
+  }
+  let r;
+  try { r = await acctPost('login', body); } catch (e) { showToast('Could not reach ED Doc: ' + e.message, 5000); return; }
+  if (r.data.mustChange) {
+    document.querySelectorAll('#acctPwBox .acct-new').forEach(el => { el.hidden = false; });
+    if (!changing) document.getElementById('acctNewPw').focus();
+  }
+  if (r.status !== 200) { showToast(r.data.error || 'Sign-in failed (' + r.status + ').', 7000); return; }
+  document.querySelectorAll('#acctPwBox input').forEach(el => { el.value = ''; });
+  document.querySelectorAll('#acctPwBox .acct-new').forEach(el => { el.hidden = true; });
+  acctTouch();
+  await acctCheck();
+  const a = acctGet();
+  if (a) { showToast(`Signed in as ${acctId(a)}.`, 4000); acctLoadSessions(); }
+}
+
+// Admin: make, reset and remove ID + password accounts. A temporary password is shown once.
+async function acctAdminLoad() {
+  const box = document.getElementById('acctAdminList');
+  try {
+    const r = await acctApi('admin/users');
+    if (!r) return;
+    box.innerHTML = r.users.map(u => `<li><b>${rwEsc(u.username)}</b> - ${rwEsc(u.name)}, ${u.locked ? 'locked, ' : ''}${u.mustChange ? 'not signed in yet' : u.lastLogin ? 'last sign-in ' + acctAgo(u.lastLogin) : ''}
+      <button type="button" class="btn-secondary" style="padding:2px 8px; font-size:12px;" data-on-click="acctAdminReset" data-args='${rwEsc(JSON.stringify([u.username]))}'>Reset password</button>
+      <button type="button" class="btn-secondary" style="padding:2px 8px; font-size:12px;" data-on-click="acctAdminRemove" data-args='${rwEsc(JSON.stringify([u.username]))}'>Remove</button></li>`).join('') || '<li>No ID accounts yet.</li>';
+  } catch (e) { box.textContent = 'Could not load the accounts: ' + e.message; }
+}
+
+function acctAdminShow(text) { const el = document.getElementById('acctAdminOut'); el.textContent = text; el.hidden = !text; }
+
+async function acctAdminCreate() {
+  const user = document.getElementById('acctMkUser'), name = document.getElementById('acctMkName');
+  const r = await acctPost('admin/create', { username: user.value, name: name.value });
+  if (r.status !== 200) { showToast(r.data.error || 'Could not make the account (' + r.status + ').', 6000); return; }
+  user.value = ''; name.value = '';
+  acctAdminShow(`ID: ${r.data.username}\nTemporary password: ${r.data.password}\nGive both to the doctor. They choose their own password at first sign-in. This is shown only once.`);
+  acctAdminLoad();
+}
+
+async function acctAdminReset(username) {
+  if (!confirm(`Reset the password of ${username}? They are signed out everywhere and get a new temporary password.`)) return;
+  const r = await acctPost('admin/reset', { username });
+  if (r.status !== 200) { showToast(r.data.error || 'Could not reset (' + r.status + ').', 6000); return; }
+  acctAdminShow(`ID: ${r.data.username}\nNew temporary password: ${r.data.password}\nShown only once.`);
+  acctAdminLoad();
+}
+
+async function acctAdminRemove(username) {
+  if (!confirm(`Remove the ID ${username}? They are signed out and can no longer sign in. Their patients are kept: making the same ID again brings them back.`)) return;
+  const r = await acctPost('admin/remove', { username });
+  if (r.status !== 200) { showToast(r.data.error || 'Could not remove (' + r.status + ').', 6000); return; }
+  acctAdminShow('');
+  acctAdminLoad();
 }
 
 async function acctSignOut(quiet) {

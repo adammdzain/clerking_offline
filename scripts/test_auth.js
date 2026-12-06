@@ -111,6 +111,56 @@ function d1() {
   const events = DB.raw.prepare('SELECT event FROM audit ORDER BY id').all().map(r => r.event);
   for (const e of ['sign-in (own device)', 'sign-in (shared PC)', 'refused stranger@example.com', 'idle sign-out', 'sign-out', 'sign-out everywhere']) assert.ok(events.includes(e), 'audit has ' + e);
 
+  // ---- ID + password accounts, made by the admin ----
+  const post = (p, body, cookie = '') => onRequest({ request: new Request(O + '/api/auth/' + p, { method: 'POST', body: JSON.stringify(body),
+    headers: { cookie, 'x-eddoc': '1', ...UA } }), env, params: { path: p.split('/') } });
+  const doc = val(cookieOf(await signIn('1'), 'ed_session'));
+  assert.strictEqual((await post('admin/create', { username: 'ali', name: 'Dr Ali' }, doc)).status, 403, 'not an admin yet');
+  env.ADMIN_EMAILS = 'doc@example.com';
+  assert.strictEqual((await call('me', { cookie: doc }).then(r => r.json())).admin, true);
+  assert.strictEqual((await post('admin/create', { username: 'Ali Baba', name: 'x' }, doc)).status, 400, 'ID format');
+  assert.strictEqual((await post('admin/create', { username: 'ali', name: '' }, doc)).status, 400, 'name needed');
+  let made = await (await post('admin/create', { username: 'Ali', name: 'Dr Ali' }, doc)).json();
+  assert.strictEqual(made.username, 'ali'); assert.match(made.password, /^[a-z2-9]{12}$/);
+  assert.strictEqual((await post('admin/create', { username: 'ali', name: 'Dr Ali 2' }, doc)).status, 409, 'ID taken');
+  assert.ok(!DB.raw.prepare('SELECT pw FROM logins').get().pw.includes(made.password), 'only a hash is stored');
+  assert.strictEqual((await onRequest({ request: new Request(O + '/api/auth/login', { method: 'POST', body: JSON.stringify({ username: 'ali', password: made.password }) }), env, params: { path: ['login'] } })).status, 400, 'login needs the x-eddoc header too');
+
+  const login = (b) => onRequest({ request: new Request(O + '/api/auth/login', { method: 'POST', body: JSON.stringify(b), headers: { 'x-eddoc': '1', ...UA } }), env, params: { path: ['login'] } });
+  assert.strictEqual((await login({ username: 'nobody', password: 'x' })).status, 401, 'unknown ID');
+  assert.strictEqual((await login({ username: 'ali', password: 'wrong' })).status, 401, 'wrong password');
+  res = await login({ username: 'ALI', password: made.password });
+  assert.strictEqual(res.status, 403); assert.strictEqual((await res.json()).mustChange, true, 'temporary password must be replaced');
+  assert.strictEqual(cookieOf(res, 'ed_session'), '', 'no session before that');
+  assert.strictEqual((await login({ username: 'ali', password: made.password, newPassword: 'short' })).status, 400, 'min length');
+  assert.strictEqual((await login({ username: 'ali', password: made.password, newPassword: made.password })).status, 400, 'must differ');
+  res = await login({ username: 'ali', password: made.password, newPassword: 'my own long pw', trust: false });
+  assert.strictEqual(res.status, 200);
+  const ali = cookieOf(res, 'ed_session');
+  assert.ok(ali && !/Max-Age/.test(ali), 'shared PC cookie');
+  assert.deepStrictEqual(await call('me', { cookie: val(ali) }).then(r => r.json()), { email: '', username: 'ali', name: 'Dr Ali', trusted: false });
+  assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 401, 'the temporary password is gone');
+  assert.match(cookieOf(await login({ username: 'ali', password: 'my own long pw', trust: true }), 'ed_session'), /Max-Age=15552000/, 'own device');
+  assert.strictEqual((await call('admin/users', { cookie: val(ali) })).status, 403, 'a password account is never admin');
+
+  // 5 wrong in a row: locked 15 min, even for the right password; the admin's reset unlocks
+  for (let i = 0; i < 5; i++) assert.strictEqual((await login({ username: 'ali', password: 'guess' + i })).status, 401);
+  assert.strictEqual((await login({ username: 'ali', password: 'my own long pw' })).status, 429, 'locked');
+  let users = (await (await call('admin/users', { cookie: doc })).json()).users;
+  assert.deepStrictEqual(users.map(u => [u.username, u.name, u.locked, u.mustChange]), [['ali', 'Dr Ali', true, false]]);
+  made = await (await post('admin/reset', { username: 'ali' }, doc)).json();
+  assert.strictEqual((await call('me', { cookie: val(ali) })).status, 401, 'reset signs the account out everywhere');
+  assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 403, 'unlocked, new temporary password');
+  const aliId = DB.raw.prepare("SELECT id FROM users WHERE email = 'user:ali'").get().id;
+  assert.strictEqual((await post('admin/remove', { username: 'ali' }, doc)).status, 200);
+  assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 401, 'removed');
+  assert.ok(DB.raw.prepare('SELECT 1 FROM users WHERE id = ?').get(aliId), 'the account (and its patients) stays');
+  assert.strictEqual((await post('admin/reset', { username: 'ali' }, doc)).status, 404);
+  made = await (await post('admin/create', { username: 'ali', name: 'Dr Ali' }, doc)).json();
+  assert.strictEqual(DB.raw.prepare('SELECT user_id FROM logins').get().user_id, aliId, 'the same ID gets its old account back');
+  const ev2 = DB.raw.prepare('SELECT event FROM audit').all().map(r => r.event);
+  for (const e of ['admin: made ID ali', 'password set', 'wrong password: locked 15 min', 'admin: reset password of ali', 'admin: removed ID ali']) assert.ok(ev2.includes(e), 'audit has ' + e);
+
   // not configured = clear error, not a crash
   assert.strictEqual((await onRequest({ request: new Request(O + '/api/auth/me'), env: {}, params: { path: ['me'] } })).status, 503);
   console.log('account checks OK');
