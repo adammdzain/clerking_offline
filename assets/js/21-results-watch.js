@@ -6,7 +6,7 @@
    and signed-in devices can get a push notification. sw.js imports this file for
    rwNotifyText, so the code outside DOMContentLoaded must not touch the page.
    ======================================================= */
-const RW_SEEN = 'ed_results_seen';       // { LD: [event keys already looked at] } - per device
+const RW_SEEN = 'ed_results_seen';       // { LD: [event keys already looked at] } - this device's copy; the account keeps them too
 const RW_STALE_MIN = 15;                 // the PC posts every 5 min; older than this = warn
 let rwState = null, rwBusy = false, rwOpenLd = '';
 
@@ -78,6 +78,27 @@ function rwMarkSeen(ld) {
   for (const id of Object.keys(items)) seen[id] = (!ld || id === ld) ? (items[id].ev || []).map(rwEvKey) : (old[id] || []);
   localStorage.setItem(RW_SEEN, JSON.stringify(seen));   // patients no longer tracked are forgotten
   rwRender();
+  rwSendSeen(seen, rwState && rwState.seen, ld);
+}
+
+// Tell the account what this device has seen and the account has not (Seen pressed here, or
+// pressed while offline). Offline: it goes on the next refresh.
+function rwSendSeen(local, server, only) {
+  const items = (rwState && rwState.items) || {};
+  for (const ld of Object.keys(items)) {
+    if (only && ld !== only) continue;
+    const have = new Set((server || {})[ld] || []), now = new Set((items[ld].ev || []).map(rwEvKey));
+    const keys = (local[ld] || []).filter(k => now.has(k) && !have.has(k));   // results still listed only
+    if (keys.length) rwApi('seen', 'POST', { ld, keys }).then(() => { if (rwState) rwState.seen = { ...rwState.seen, [ld]: [...have, ...keys] }; }).catch(() => {});
+  }
+}
+
+// What any of the account's devices marked Seen also counts as seen here.
+function rwMergeSeen(server) {
+  const local = rwSeen();
+  for (const ld of Object.keys(server || {})) local[ld] = [...new Set([...(local[ld] || []), ...server[ld]])];
+  localStorage.setItem(RW_SEEN, JSON.stringify(local));
+  return local;
 }
 
 const rwSignedIn = () => typeof acctGet === 'function' && !!acctGet();
@@ -86,7 +107,10 @@ async function rwRefresh() {
   if (!rwSignedIn()) { rwState = null; rwRender(); return; }
   if (rwBusy) return;
   rwBusy = true;
-  try { rwState = await rwApi('state'); rwSetStatus(''); }
+  try {
+    rwState = await rwApi('state'); rwSetStatus('');
+    if (rwState) rwSendSeen(rwMergeSeen(rwState.seen), rwState.seen);
+  }
   catch (err) { rwSetStatus('Could not load results: ' + err.message); }
   finally { rwBusy = false; rwRender(); }
 }

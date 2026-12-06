@@ -6,6 +6,7 @@
 //   GET    /api/watch/state  -> the PC's latest check (+ linked, lastSeen) or 404
 //   POST|DELETE /api/watch/sub { endpoint } notifications for this device
 //   GET    /api/watch/vapid  -> { key }    public key for subscribing
+//   POST   /api/watch/seen { ld, keys }    results marked Seen (state GET returns them as seen: { LD: [keys] })
 // The linked PC (Authorization: Bearer <token>):
 //   GET    /api/watch/list   -> { items: [{ ld, label }] }  = My patients tabs with an eHIS ID
 //   PUT    /api/watch/state[?notify=1]  { at, pc, err, new, items }
@@ -13,6 +14,7 @@ import { json, getSession, sha256, audit, deviceName, randomToken } from '../../
 import { vapidKeys, notifyUser, PUSH_HOSTS } from '../../../lib/push.js';
 
 const MAX_STATE = 2000000;
+const LD = /^[A-Z]{2}\d{6,10}$/, SEEN_KEEP_MS = 3 * 24 * 3600 * 1000;
 
 async function watcher(request, env) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') || '');
@@ -74,7 +76,23 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const row = await env.DB.prepare('SELECT data FROM watch_state WHERE user_id = ?').bind(s.userId).first();
     const w = await env.DB.prepare('SELECT last_seen FROM watchers WHERE user_id = ?').bind(s.userId).first();
     if (!row) return json({ error: 'none', linked: !!w }, 404);
-    return json({ ...JSON.parse(row.data), linked: !!w });
+    const { results } = await env.DB.prepare('SELECT ld, key FROM watch_seen WHERE user_id = ?').bind(s.userId).all();
+    const seen = {};
+    for (const r of results) (seen[r.ld] = seen[r.ld] || []).push(r.key);
+    return json({ ...JSON.parse(row.data), linked: !!w, seen });
+  }
+  if (route === 'seen' && method === 'POST') {
+    let b = {};
+    try { b = await request.json() || {}; } catch (e) { /* checked below */ }
+    const keys = Array.isArray(b.keys) ? b.keys.filter(k => typeof k === 'string' && k.length <= 200) : [];
+    if (!LD.test(b.ld) || !keys.length || keys.length > 500) return json({ error: 'bad body' }, 400);
+    const now = Date.now();
+    // one statement, so two devices marking at once both land (rows are only added)
+    await env.DB.prepare('INSERT OR IGNORE INTO watch_seen (user_id, ld, key, at) SELECT ?, ?, value, ? FROM json_each(?)')
+      .bind(s.userId, b.ld, now, JSON.stringify(keys)).run();
+    await env.DB.prepare("DELETE FROM watch_seen WHERE user_id = ? AND (at < ? OR ld NOT IN (SELECT ld FROM patients WHERE user_id = ? AND ld != ''))")
+      .bind(s.userId, now - SEEN_KEEP_MS, s.userId).run();
+    return json({ ok: true });
   }
   if (route === 'sub' && (method === 'POST' || method === 'DELETE')) {
     let endpoint = '';

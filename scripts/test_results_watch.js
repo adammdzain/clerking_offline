@@ -96,6 +96,47 @@ function d1() {
   assert.strictEqual((await call('state', { uid: 2 })).status, 404, "another doctor never sees it");
   assert.strictEqual((await call('state')).status, 401);
 
+  // Seen is kept on the account: PC marks one result, phone marks another at the same moment
+  const k1 = '2026-12-03 18:31|RP|3', k2 = '2026-12-03 17:55|LFT|2';
+  assert.deepStrictEqual(r.body.seen, {}, 'nothing seen yet');
+  assert.strictEqual((await call('seen', { method: 'POST', uid: 1, body: { ld: 'bad', keys: [k1] } })).status, 400);
+  assert.strictEqual((await call('seen', { method: 'POST', uid: 1, body: { ld: 'LD00000001', keys: [] } })).status, 400);
+  assert.strictEqual((await call('seen', { method: 'POST', body: { ld: 'LD00000001', keys: [k1] } })).status, 401);
+  await Promise.all([call('seen', { method: 'POST', uid: 1, body: { ld: 'LD00000001', keys: [k1] } }),
+    call('seen', { method: 'POST', uid: 1, body: { ld: 'LD00000001', keys: [k2, k1] } })]);
+  assert.deepStrictEqual((await J(await call('state', { uid: 1 }))).body.seen.LD00000001.sort(), [k2, k1].sort(), 'both devices count, no duplicates');
+  await call('seen', { method: 'POST', uid: 2, body: { ld: 'LD00000001', keys: ['x|y|1'] } });
+  assert.ok(!(await J(await call('state', { uid: 1 }))).body.seen.LD00000001.includes('x|y|1'), "another doctor's Seen never mixes in");
+  await call('seen', { method: 'POST', uid: 1, body: { ld: 'LD00000555', keys: [k1] } });
+  assert.strictEqual((await J(await call('state', { uid: 1 }))).body.seen.LD00000555, undefined, 'untracked patients are dropped');
+
+  // two devices, client side: Seen on the PC, then the phone's refresh shows nothing new
+  const device = () => {
+    const store = {}, posts = [];
+    const c = { JSON, Set, Date, atob, btoa, Uint8Array, Promise, posts, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } } };
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') +
+      ';rwRender=()=>{};rwApi=async(p,m,b)=>{posts.push(b);};this.api={rwNewEvents,rwSeen,rwMergeSeen,rwSendSeen,setState:s=>{rwState=s;},markSeen:ld=>rwMarkSeen(ld)};', c);
+    return { ...c.api, posts };
+  };
+  const pc = device(), phone = device();
+  const st = JSON.parse(JSON.stringify(state));
+  pc.setState({ ...st, seen: {} }); phone.setState({ ...st, seen: {} });
+  assert.ok(phone.rwNewEvents(st, phone.rwSeen()).LD00000001, 'phone: new before');
+  pc.markSeen('LD00000001');
+  await new Promise(r => setImmediate(r));
+  assert.deepStrictEqual(pc.posts.map(p => p.ld), ['LD00000001']); assert.strictEqual(pc.posts[0].keys.length, 2, 'PC sends the keys it marked');
+  const server = { LD00000001: pc.posts[0].keys };   // what the phone's next refresh gets
+  phone.setState({ ...st, seen: server });
+  phone.rwSendSeen(phone.rwMergeSeen(server), server);
+  assert.deepStrictEqual(Object.keys(phone.rwNewEvents(st, phone.rwSeen())), [], 'phone: nothing new after the refresh');
+  assert.strictEqual(phone.posts.length, 0, 'phone sends nothing back that the account already has');
+  // marked while offline: sent on the next refresh
+  const off = device(); off.setState({ ...st, seen: {} });
+  off.markSeen('LD00000001'); await new Promise(r => setImmediate(r)); off.posts.length = 0;
+  off.rwSendSeen(off.rwMergeSeen({}), {});
+  assert.strictEqual(off.posts.length, 1, 'unsent Seen goes with the next refresh');
+
   // push: subscribe, then a check with notify=1 posts an EMPTY push to each endpoint
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://evil.example/x' } })).status, 400, 'push services only');
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' } })).status, 200);
