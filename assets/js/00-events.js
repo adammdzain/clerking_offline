@@ -38,6 +38,7 @@
     'undoExamAction', 'undoTraumaPin', 'wipePatientData',
     'addSerialColumn', 'clearSerialPatient', 'closeSerialModal', 'downloadSerialPdf', 'getSerialLabs',
     'openOrShareSerialPdf', 'openSerialModal', 'printSerialPdf', 'refreshSerialPreview',
+    'openEdFormsModal', 'closeEdFormsModal', 'printEdForm',
     'toggleSerialMobileView', 'openEhis', 'orderBloods', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
     'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle',
     'openAccountModal', 'closeAccountModal', 'acctSignIn', 'acctSignOut', 'acctSignOutAll',

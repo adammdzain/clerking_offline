@@ -59,6 +59,7 @@ const CORE_ASSETS = [
   './assets/per_ss_bt105.pdf',
   './assets/per_fisioterapi.pdf',
   './assets/serial_chart.pdf',
+  './assets/ed-forms/nnj-clerking.pdf',
 ];
 
 // The scanner (about 16 MB). Fetched in the background once the app is running, so a weak

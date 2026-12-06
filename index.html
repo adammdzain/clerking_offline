@@ -3794,6 +3794,7 @@
           <button type="button" role="menuitem" class="btn-bt105" data-on-click="openBt105Modal" data-args='[]'><span>PER.SS-BT 105</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#0d9488; color:#f0fdfa;" data-on-click="openFisioterapiModal" data-args='[]'><span>Physiotherapy Referral</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="openSerialModal" data-args='[]'><span>Serial Chart (Labs)</span></button>
+          <button type="button" role="menuitem" class="btn-bt105" style="background:#475569; color:#f8fafc;" data-on-click="openEdFormsModal" data-args='[]'><span>ED forms</span></button>
         </div>
       </div>
       <div class="forms-menu header-more">
@@ -4724,6 +4725,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
           <button type="button" role="menuitem" class="btn-bt105" data-on-click="openBt105Modal" data-args='[]'><span>PER.SS-BT 105</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#0d9488; color:#f0fdfa;" data-on-click="openFisioterapiModal" data-args='[]'><span>Physiotherapy Referral</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="openSerialModal" data-args='[]'><span>Serial Chart (Labs)</span></button>
+          <button type="button" role="menuitem" class="btn-bt105" style="background:#475569; color:#f8fafc;" data-on-click="openEdFormsModal" data-args='[]'><span>ED forms</span></button>
         </div>
       </div>
       <button type="button" class="clear-btn" data-on-click="clearDocArea" data-args='[]'><span>Clear Notes</span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
@@ -6134,6 +6136,30 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <!-- =======================================================
        WEBCAM OCR SCANNER MODAL
        ======================================================= -->
+  <!-- ED FORMS: blank forms to print or download (no form filler). To add one: copy the PDF
+       into assets/ed-forms/, add a row here and its path to CORE_ASSETS in sw.js. -->
+  <div id="edFormsModal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:560px; height:auto; max-height:94vh;">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>ED forms</h2>
+          <p>Blank forms to print and fill by hand</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closeEdFormsModal" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
+        <div class="form-card">
+          <div class="form-card-title"><span>Neonatal Jaundice (NNJ) Clerking</span></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-bt105" data-on-click="printEdForm" data-args='["./assets/ed-forms/nnj-clerking.pdf", "NNJ clerking.pdf"]'><span>Print</span></button>
+            <a href="./assets/ed-forms/nnj-clerking.pdf" target="_blank" rel="noopener" class="btn-secondary" style="display:inline-block; text-decoration:none; padding:5px 12px;">Open</a>
+            <a href="./assets/ed-forms/nnj-clerking.pdf" download="NNJ clerking.pdf" class="btn-secondary" style="display:inline-block; text-decoration:none; padding:5px 12px;">Download</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="webcamModal" class="modal-backdrop">
     <div class="modal-dialog webcam-modal-dialog">
       <div class="modal-header">
