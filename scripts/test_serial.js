@@ -36,6 +36,7 @@ assert.strictEqual(get('CREAT').value, '62');
 assert.strictEqual(get('HBA1C').value, '6.1');
 assert.strictEqual(get('HB', '2026-11-24T23:40').value, '11.0', 'time after now = yesterday');
 assert.strictEqual(get('HB', '2026-11-25T04:39').value, '14.5');
+assert.strictEqual(parseSerialRows([['07:01'], ['FBC'], R('HB concentrate', '9.0')], '2026-11-25T07:00').results[0].at, '2026-11-25T07:01', 'PC clock a minute behind eHIS: still today');
 assert.ok(!results.some(r => r.key === 'TP'), 'LFT Total Protein is not urine TP');
 assert.strictEqual(others.map(o => o.label).sort().join(), 'Color,MCHC,Total Protein');
 
@@ -157,6 +158,7 @@ assert.strictEqual(pb.base.ALBGLO.v, '40/35', 'halves 1 min apart join');
 assert.strictEqual(pb.base.URIC.v, '400');
 assert.ok(!pb.base.CRP && pb.abnormal.includes('CRP'), 'abnormal without an earlier result');
 assert.strictEqual(Object.keys(pb.base).sort().join(), 'ALBGLO,ALT,CREAT,NEU,URIC', 'no urine / blood gas rows');
-assert.strictEqual(pickSerialBaselines(cells, '2026-12-06T00:00').start, '', 'no results this visit');
+assert.strictEqual(pickSerialBaselines(cells, '2026-12-04T17:10').start, '2026-12-04T15:35', 'chart time minutes after the Flow Sheet time (seen live)');
+assert.strictEqual(pickSerialBaselines(cells, '2026-12-06T12:00').start, '', 'no results this visit');
 assert.strictEqual(pickSerialBaselines(cells, '').start, '');
 console.log('serial chart self-check: all passed');

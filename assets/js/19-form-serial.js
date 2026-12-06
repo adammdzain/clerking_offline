@@ -73,7 +73,8 @@ function serialTimeText(at) { return (at || '').slice(11, 16); }
 
 // Rows from the helper -> [{at, key, value}] (mapped, parts merged) + [{at, label, value}] (not on the form).
 // Rows are the page's table cells: ["06:31"] time, ["Haematology"] / ["FBC"] headings, ["", label, value] results.
-// Times carry no date: a time later than the PC's clock ("now") is from yesterday.
+// Times carry no date: a time later than the PC's clock ("now") is from yesterday. The PC clock can run
+// a few minutes behind eHIS (seen: 1 min on LHDC0244), so up to 15 min ahead still counts as today.
 function parseSerialRows(rows, now) {
   const nowD = serialParse(now) || new Date();
   const parts = new Map();
@@ -88,7 +89,7 @@ function parseSerialRows(rows, now) {
       const t = /^(\d{1,2}):(\d\d)$/.exec(filled[0]);
       if (t) {
         const d = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), +t[1], +t[2]);
-        if (d > nowD) d.setDate(d.getDate() - 1);
+        if (d - nowD > 15 * 60 * 1000) d.setDate(d.getDate() - 1);
         at = serialStamp(d); panel = '';
       } else panel = filled[0];
       continue;
@@ -216,7 +217,9 @@ function serialOutOfRange(value, range) {
 }
 
 // This visit starts at the earliest visit/admission time of any result from the chart's first
-// column on (ED and ward encounters count as one stay). A test whose FIRST result this visit is
+// column on (ED and ward encounters count as one stay). The chart's times come from "Events in 24 Hrs",
+// which can be minutes later than the Flow Sheet's time for the same result (seen 12:41 vs 12:38),
+// so results up to 6 h before the first column count too. A test whose FIRST result this visit is
 // abnormal gets its latest result from before that start, whatever its value or age.
 function pickSerialBaselines(cells, firstAt) {
   const rs = [];
@@ -228,7 +231,8 @@ function pickSerialBaselines(cells, firstAt) {
     if (!map || !at || !value) continue;
     rs.push({ at, key: map[0], part: map[1] || '', value, visit: serialFromDmy(c[4]) || at, abn: serialOutOfRange(value, c[5]) });
   }
-  const now = firstAt ? rs.filter(r => r.at >= firstAt) : [];
+  const from = firstAt && serialParse(firstAt) ? serialStamp(new Date(serialParse(firstAt) - 6 * 3600 * 1000)) : '';
+  const now = from ? rs.filter(r => r.at >= from) : [];
   if (!now.length) return { start: '', base: {}, abnormal: [] };
   const start = now.reduce((a, r) => (r.visit < a ? r.visit : a), now[0].visit);
   const base = {}, abnormal = [];
