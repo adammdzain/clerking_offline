@@ -75,13 +75,21 @@ export async function onRequest({ request, env, params }) {
       await audit(env, s.userId, 'new patient ' + id, device);
       return json({ version: 1, conflict: false });
     }
-    const conflict = Number(body.base) !== row.version;
-    if (conflict || body.keep === true) await keepVersion(env, id, row);
-    if (body.keep === true) await audit(env, s.userId, 'restore earlier version of patient ' + id, device);
-    const version = row.version + 1;
-    await env.DB.prepare('UPDATE patients SET label = ?, ld = ?, data = ?, version = ?, updated_at = ?, updated_device = ? WHERE id = ? AND user_id = ?')
-      .bind(label, ld, data, version, now, device, id, s.userId).run();
-    return json({ version, conflict });
+    // Update only if nobody saved since we read the row; else re-read and go again, so a save
+    // landing at the same moment ends up in patient_history instead of being overwritten.
+    for (let cur = row, tries = 0; cur && tries < 5; tries++) {
+      const conflict = Number(body.base) !== cur.version;
+      if (conflict || body.keep === true) await keepVersion(env, id, cur);
+      const version = cur.version + 1;
+      const r = await env.DB.prepare('UPDATE patients SET label = ?, ld = ?, data = ?, version = ?, updated_at = ?, updated_device = ? WHERE id = ? AND user_id = ? AND version = ?')
+        .bind(label, ld, data, version, now, device, id, s.userId, cur.version).run();
+      if (r.meta && r.meta.changes === 1) {
+        if (body.keep === true) await audit(env, s.userId, 'restore earlier version of patient ' + id, device);
+        return json({ version, conflict });
+      }
+      cur = await env.DB.prepare('SELECT version, data, updated_at, updated_device FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).first();
+    }
+    return json({ error: 'busy, try again' }, 409);
   }
 
   if (method === 'DELETE') {

@@ -99,6 +99,8 @@ function d1() {
   // push: subscribe, then a check with notify=1 posts an EMPTY push to each endpoint
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://evil.example/x' } })).status, 400, 'push services only');
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' } })).status, 200);
+  await call('sub', { method: 'DELETE', uid: 2, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' } });
+  assert.ok(DB.raw.prepare('SELECT 1 FROM push_subs WHERE user_id = 1').get(), "another doctor can't turn off this device's notifications");
   const vapid = (await J(await call('vapid'))).body.key;
   assert.strictEqual(Buffer.from(vapid, 'base64url').length, 65, 'VAPID public key = raw P-256 point');
   assert.strictEqual((await J(await call('vapid'))).body.key, vapid, 'made once, then reused');

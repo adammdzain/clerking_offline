@@ -207,6 +207,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "feverassociation",
             "label": "Associated symptoms",
+            "multi": true,
             "prefix": "associated with",
             "chips": [
               "Chills / Rigors",
@@ -370,6 +371,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "SOBAssociation",
             "label": "Associated Features",
+            "multi": true,
             "prefix": "orthopnea/PND/features",
             "chips": [
               "Orthopnea (2 pillows)",
@@ -666,6 +668,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "amsFeatures",
             "label": "Associated Features",
+            "multi": true,
             "prefix": "features",
             "chips": [
               "Disoriented to time/place",
@@ -770,6 +773,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "visionAssociated",
             "label": "Associated Features",
+            "multi": true,
             "prefix": "associated features",
             "chips": [
               "Eye pain / Headache",
@@ -822,6 +826,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "dizzinessTriggers",
             "label": "Triggers & Associated Features",
+            "multi": true,
             "prefix": "triggers/associations",
             "chips": [
               "Triggered by head movement (BPPV-like)",
@@ -872,6 +877,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "headacheFeatures",
             "label": "Associated Red Flags",
+            "multi": true,
             "prefix": "features",
             "chips": [
               "Photophobia & Phonophobia",
@@ -926,6 +932,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "fitPostIctal",
             "label": "Associated & Post-ictal State",
+            "multi": true,
             "prefix": "post-ictal/associated",
             "chips": [
               "Upward rolling of eyes",
@@ -1155,6 +1162,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "urtiSymptoms",
             "label": "Symptoms",
+            "multi": true,
             "prefix": "Symptoms",
             "chips": [
               "Fever x 2 days",
@@ -1189,6 +1197,7 @@ const CLINICAL_TEMPLATES = [
           {
             "id": "asthmaSymptoms",
             "label": "Symptoms",
+            "multi": true,
             "prefix": "Symptoms",
             "chips": [
               "Shortness of breath & wheezing",

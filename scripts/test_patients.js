@@ -11,8 +11,8 @@ function d1() {
     raw: db,
     prepare(sql) {
       let args = [];
-      const st = { bind(...a) { args = a; return st; }, async first() { return db.prepare(sql).get(...args) || null; },
-        async all() { return { results: db.prepare(sql).all(...args) }; }, async run() { db.prepare(sql).run(...args); return { success: true }; } };
+      const st = { bind(...a) { args = a; return st; }, async first() { const row = db.prepare(sql).get(...args) || null; await new Promise(r => setImmediate(r)); return row; },
+        async all() { return { results: db.prepare(sql).all(...args) }; }, async run() { const i = db.prepare(sql).run(...args); return { success: true, meta: { changes: i.changes } }; } };
       return st;
     },
   };
@@ -77,6 +77,15 @@ function d1() {
   for (let i = 0; i < 25; i++) await call(1, '/' + id, 'PUT', { label: 'Ali', data: { ...snap, note: 'n' + i }, base: 0 });   // 25 conflicts
   assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history WHERE patient_id = ?').get(id).n, 20, 'at most 20 kept');
   assert.strictEqual((await J(await call(1, '/' + id + '/history'))).body.versions[0].note, 'n23', 'the newest are the ones kept');
+
+  // PC and phone save at the same moment from the same version: both texts survive
+  const base = (await J(await call(1, '/' + id))).body.version;
+  const both = await Promise.all(['PC same time', 'phone same time'].map(note =>
+    call(1, '/' + id, 'PUT', { label: 'Ali', data: { ...snap, note }, base }).then(J)));
+  assert.deepStrictEqual(both.map(b => b.body.version).sort((a, b) => a - b), [base + 1, base + 2], 'one save each, no shared version');
+  const cur = (await J(await call(1, '/' + id))).body.data.note;
+  const kept = DB.raw.prepare('SELECT data FROM patient_history WHERE patient_id = ? ORDER BY id DESC LIMIT 1').get(id);
+  assert.deepStrictEqual([cur, JSON.parse(kept.data).note].sort(), ['PC same time', 'phone same time'], 'the other one is in history');
 
   // bad input
   assert.strictEqual((await call(1, '/nothex', 'PUT', { data: snap })).status, 404);

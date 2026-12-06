@@ -82,7 +82,9 @@ export async function onRequest({ request, env, params, waitUntil }) {
     let host = '';
     try { const u = new URL(endpoint); if (u.protocol === 'https:') host = u.hostname; } catch (e) { /* not a URL */ }
     if (!PUSH_HOSTS.test(host) || endpoint.length > 1000) return json({ error: 'bad endpoint' }, 400);
-    await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(endpoint).run();
+    // POST takes the endpoint over (this device now signs in as this doctor); DELETE only removes one's own
+    if (method === 'POST') await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(endpoint).run();
+    else await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?').bind(endpoint, s.userId).run();
     if (method === 'POST') await env.DB.prepare('INSERT INTO push_subs (endpoint, user_id, created_at) VALUES (?, ?, ?)').bind(endpoint, s.userId, Date.now()).run();
     return json({ ok: true });
   }
