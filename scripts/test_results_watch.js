@@ -95,6 +95,11 @@ function d1() {
   assert.strictEqual(r.body.items.LD00000001.ev.length, 2); assert.strictEqual(r.body.linked, true);
   assert.strictEqual((await call('state', { uid: 2 })).status, 404, "another doctor never sees it");
   assert.strictEqual((await call('state')).status, 401);
+  // Account window status: which PC, last check; nothing for another doctor
+  const tp = await J(await call('pc', { uid: 1 }));
+  assert.strictEqual(tp.body.linked, true); assert.strictEqual(tp.body.pc, 'PC1'); assert.ok(tp.body.lastSeen > 0);
+  assert.deepStrictEqual((await J(await call('pc', { uid: 2 }))).body, { linked: false });
+  assert.strictEqual((await call('pc')).status, 401);
 
   // Seen is kept on the account: PC marks one result, phone marks another at the same moment
   const k1 = '2026-12-03 18:31|RP|3', k2 = '2026-12-03 17:55|LFT|2';
@@ -159,8 +164,10 @@ function d1() {
   const t2 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
   assert.strictEqual((await call('list', { bearer: t1 })).status, 401, 'old PC unlinked');
   assert.strictEqual((await call('list', { bearer: t2 })).status, 200);
+  assert.strictEqual((await J(await call('pc', { uid: 1 }))).body.pc, '', 'new PC not named after the old PC\'s check');
   assert.strictEqual((await call('pc', { method: 'DELETE', uid: 1 })).status, 200);
   assert.strictEqual((await call('list', { bearer: t2 })).status, 401);
   assert.strictEqual((await J(await call('state', { uid: 1 }))).body.linked, false, 'devices see that no PC is checking');
+  assert.deepStrictEqual((await J(await call('pc', { uid: 1 }))).body, { linked: false }, 'Account window: Off');
   console.log('results tracker checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

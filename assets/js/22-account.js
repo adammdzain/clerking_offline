@@ -63,7 +63,32 @@ function openAccountModal() {
   modal.classList.add('active');
   openModalA11y(modal);
   acctRender();
-  if (acctGet()) acctCheck().then(() => { acctRender(); if (acctGet()) acctLoadSessions(); if ((acctGet() || {}).admin) acctAdminLoad(); });
+  if (acctGet()) acctCheck().then(() => { acctRender(); if (acctGet()) { acctLoadSessions(); acctLoadTracker(); } if ((acctGet() || {}).admin) acctAdminLoad(); });
+}
+
+// Results tracker status for this account: which work PC runs it and when it last checked in
+async function acctLoadTracker() {
+  const out = document.getElementById('acctTracker'), stop = document.getElementById('acctTrackerStop');
+  stop.hidden = true;
+  let t;
+  try { t = await rwApi('pc'); } catch (e) { out.textContent = 'Results tracker: could not check (' + e.message + ').'; return; }
+  if (!t || !t.linked) { out.textContent = 'Results tracker: Off.'; return; }
+  const seen = t.lastSeen ? new Date(t.lastSeen) : null;
+  const when = !seen ? 'no check yet'
+    : 'last check ' + (seen.toDateString() === new Date().toDateString() ? '' : seen.toLocaleDateString('en-GB') + ' ') + seen.toTimeString().slice(0, 5);
+  // the PC checks every 5 minutes; well over that means its task is not running (PC off, helper removed)
+  const late = seen && Date.now() - t.lastSeen > 20 * 60 * 1000 ? ' - not checking now (PC off?)' : '';
+  out.textContent = `Results tracker: On - ${t.pc || 'work PC'}, ${when}${late}.`;
+  stop.hidden = false;
+}
+
+// From any device: unlinks the account's PC on the server, so it stops checking and notifying at once.
+// (That PC's task then exits on its next start without contacting eHIS.)
+async function acctStopTracker() {
+  if (!confirm('Stop the results tracker? You can start it again on a work PC: Results tracker > Set up on this PC.')) return;
+  try { await rwApi('pc', 'DELETE'); showToast('Results tracker stopped.', 4000); }
+  catch (e) { showToast('Could not stop: ' + e.message, 6000); }
+  acctLoadTracker();
 }
 
 function closeAccountModal() {

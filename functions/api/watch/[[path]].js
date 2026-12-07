@@ -4,6 +4,7 @@
 //                                          one PC per doctor: linking another unlinks the old one
 //   DELETE /api/watch/pc                   unlink
 //   GET    /api/watch/state  -> the PC's latest check (+ linked, lastSeen) or 404
+//   GET    /api/watch/pc     -> { linked, pc, lastSeen }  tracker status for the Account window
 //   POST|DELETE /api/watch/sub { endpoint } notifications for this device
 //   GET    /api/watch/vapid  -> { key }    public key for subscribing
 //   POST   /api/watch/seen { ld, keys }    results marked Seen (state GET returns them as seen: { LD: [keys] })
@@ -66,6 +67,13 @@ export async function onRequest({ request, env, params, waitUntil }) {
     await env.DB.prepare('INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, ?, ?)').bind(await sha256(token), s.userId, Date.now()).run();
     await audit(env, s.userId, 'results tracker: PC linked', deviceName(request));
     return json({ token });
+  }
+  if (route === 'pc' && method === 'GET') {
+    const w = await env.DB.prepare('SELECT created_at, last_seen FROM watchers WHERE user_id = ?').bind(s.userId).first();
+    if (!w) return json({ linked: false });
+    const st = await env.DB.prepare("SELECT json_extract(data, '$.pc') AS pc, at FROM watch_state WHERE user_id = ?").bind(s.userId).first();
+    // the stored check may be from the PC linked before this one: name it only once the new PC has reported
+    return json({ linked: true, pc: st && st.at > w.created_at ? st.pc || '' : '', lastSeen: w.last_seen || 0 });
   }
   if (route === 'pc' && method === 'DELETE') {
     await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(s.userId).run();
