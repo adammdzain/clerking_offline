@@ -61,6 +61,19 @@ function d1() {
   assert.ok(!/bin Ali|\d+ (mmol|IU|g)|LD0/.test(n.body), 'lock screen: first name only, no values, no full ID');
   assert.strictEqual(rwNotifyText({ new: [], items: {} }), null);
 
+  // main-screen chip: hidden until something is tracked; a stopped tracker is never shown as fine
+  const chipCtx = { JSON, Set, Date, atob, btoa, Uint8Array, acctGet: () => ({ email: 'a@x' }) };
+  vm.createContext(chipCtx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') + ';this.api={rwChipInfo,set:s=>{rwState=s;}};', chipCtx);
+  const chip = (st, tracked, fresh, t = Date.parse('2026-12-03T19:45:00+08:00')) => { chipCtx.api.set(st); return JSON.parse(JSON.stringify(chipCtx.api.rwChipInfo(tracked, fresh, t))); };
+  assert.strictEqual(chip(null, 0, 0), null, 'nothing tracked, no PC: no chip');
+  assert.deepStrictEqual(chip(null, 2, 0), { text: 'Results tracker off', level: 'warn' });
+  assert.strictEqual(chip({ ...state, linked: true }, 2, 1).level, 'alert');
+  assert.match(chip({ ...state, linked: true }, 2, 0).text, /^Results: 5 min ago$/);
+  assert.deepStrictEqual(chip({ ...state, linked: true }, 2, 0, Date.parse('2026-12-03T20:10:00+08:00')), { text: 'Results: PC stopped checking', level: 'alert' });
+  assert.strictEqual(chip({ ...state, linked: true, err: 'eHIS login failed' }, 2, 0).level, 'alert');
+  assert.strictEqual(chip({ ...state, linked: false }, 2, 0).text, 'Results tracker off');
+
   // ---- server ----
   const { onRequest } = await import(pathToFileURL(path.join(__dirname, '../functions/api/watch/[[path]].js')).href);
   const S = await import(pathToFileURL(path.join(__dirname, '../lib/session.js')).href);

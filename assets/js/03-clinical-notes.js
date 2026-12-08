@@ -1117,9 +1117,10 @@ function insertAllHopiSections() {
 function clearAllHopiSections() {
   const ids = getHopiSubmenuIds();
   if (!ids.length) return;
-  ids.forEach(id => clearSection(id));
-  hopiKeyOrder.clear();
-  showToast('All HOPI sections cleared');
+  clearWithUndo('All HOPI sections cleared', () => {
+    ids.forEach(id => clearSectionNow(id));
+    hopiKeyOrder.clear();
+  });
 }
 
 // Track key-in order of HOPI sub-tabs (first field entry = main complaint)
@@ -1263,7 +1264,16 @@ function setupChipSync() {
 document.addEventListener('DOMContentLoaded', setupChipSync);
 
 // Clear helper
+// A section's Clear button: cleared at once, with Undo in the toast instead of an "Are you sure?".
 function clearSection(sectionId) {
+  const r = document.getElementById(sectionId);
+  if (!r) return;
+  const sub = (window.CLINICAL_TEMPLATES || []).flatMap(c => c.submenus || []).find(x => x.id === sectionId);
+  const title = (sub && sub.title) || r.closest('.main-section')?.querySelector('.main-collapsible > span')?.textContent.trim();
+  clearWithUndo(`${title || 'Section'} cleared`, () => clearSectionNow(sectionId));
+}
+
+function clearSectionNow(sectionId) {
   const r = document.getElementById(sectionId);
   if (!r) return;
 
@@ -1311,12 +1321,12 @@ function clearSection(sectionId) {
 }
 
 function clearDocArea() {
-  if (confirm('Are you sure you want to clear all generated documentation notes?')) {
+  clearWithUndo('Clinical note cleared', () => {
     const area = document.getElementById('docArea');
     if (area) area.value = '';
     wipeDraftStorage();
-    showToast('Documentation notes cleared');
-  }
+    if (typeof cbRefresh === 'function') cbRefresh();
+  }, { note: true });
 }
 
 // Wipe all patient-related data from this device (keeps clinician profile & theme)
@@ -1386,9 +1396,23 @@ function downloadNotes() {
 // One timer for the one toast: an earlier short toast must not hide a later long one
 // (e.g. "Generating PDF..." hiding the "text was cut" warning after 2 seconds).
 let toastHideTimer = null;
-function showToast(msg, duration = 2000) {
+// action = { label, run }: a button in the toast (Undo); the toast then stays clickable.
+function showToast(msg, duration = 2000, action) {
   const toast = document.getElementById('toast');
   toast.textContent = msg;
+  toast.classList.toggle('has-action', !!action);
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => {
+      clearTimeout(toastHideTimer);
+      toast.classList.remove('show', 'has-action');
+      action.run();
+    });
+    toast.append(' ', btn);
+  }
   toast.classList.add('show');
   clearTimeout(toastHideTimer);
   toastHideTimer = setTimeout(() => toast.classList.remove('show'), duration);

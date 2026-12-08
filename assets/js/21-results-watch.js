@@ -19,7 +19,11 @@ async function rwApi(path, method = 'GET', body) {
     headers: method === 'GET' ? {} : { 'x-eddoc': '1', 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (method === 'GET' && res.status === 404) return null;
+  if (method === 'GET' && res.status === 404) {
+    // state: no check yet; the answer still says whether a PC is linked (then the PC's first check is on its way)
+    const b = path === 'state' ? await res.json().catch(() => null) : null;
+    return b && b.error === 'none' && b.linked ? { linked: true } : null;
+  }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'server answered ' + res.status);
   return res.json();
 }
@@ -121,8 +125,8 @@ function rwWhen(at) {
   return at.slice(0, 10) === today ? at.slice(11, 16) : `${+at.slice(8, 10)}/${+at.slice(5, 7)} ${at.slice(11, 16)}`;
 }
 
-function rwAgo(iso) {
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+function rwAgo(iso, now = Date.now()) {
+  const min = Math.round((now - new Date(iso).getTime()) / 60000);
   return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
 }
 
@@ -140,6 +144,7 @@ function rwRender() {
     const b = document.getElementById(id);
     if (b) { b.textContent = count; b.hidden = !count; }
   }
+  rwRenderChip(tracked.length, count);
   const modal = document.getElementById('resultsWatchModal');
   if (!modal || !modal.classList.contains('active')) return;
   const signedIn = rwSignedIn();
@@ -157,7 +162,10 @@ function rwRender() {
         (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '') + (linkSoon ?
         ` - the link ends ${new Date(rwState.linkEnds).toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it` : '');
     pc.style.color = !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr ? 'var(--danger, #dc2626)' : '';
-  } else { pc.textContent = 'No check from a work PC yet (Set up on this PC on a work PC).'; pc.style.color = ''; }
+  } else {
+    pc.textContent = rwState && rwState.linked ? 'A work PC is linked: its first check comes within 5 minutes.' : 'No check from a work PC yet (Set up on this PC on a work PC).';
+    pc.style.color = '';
+  }
   const rows = tracked.map(i => {
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
     const ev = ((item && item.ev) || []).slice().sort((a, b) => b[0].localeCompare(a[0]));   // newest first
@@ -222,6 +230,33 @@ function rwStopPc(btn) {
   if (!confirm('Stop the results check on this PC?')) return;
   rwApi('pc', 'DELETE').catch(() => {});   // unlinks the account's PC whichever PC this is
   return ehisRequest('watch', btn, 'Stop on this PC', (d) => showToast(d.ok ? 'Stopped on ' + d.pc + '.' : 'Could not stop: ' + (d.error || '?'), 6000), null, '/off');
+}
+
+// The tracker's state on the main screen (My patients bar; the patient strip on a phone), so a stopped
+// tracker is noticed without opening the window. Hidden until the account tracks someone or links a PC.
+function rwChipInfo(trackedCount, newCount, now = Date.now()) {
+  if (!rwSignedIn()) return null;
+  const s = rwState;
+  if (!trackedCount && !(s && s.linked)) return null;
+  if (newCount) return { text: newCount === 1 ? '1 patient: new results' : `${newCount} patients: new results`, level: 'alert' };
+  if (!s || !s.linked) return { text: 'Results tracker off', level: 'warn' };
+  if (!s.at) return { text: 'Results: waiting for the first check', level: 'warn' };
+  if (now - new Date(s.at).getTime() > RW_STALE_MIN * 60000) return { text: 'Results: PC stopped checking', level: 'alert' };
+  if (s.err || s.gasErr) return { text: 'Results: problem checking', level: 'alert' };
+  if (s.linkEnds && s.linkEnds - now < 3 * 86400000) return { text: 'Results: link ends ' + new Date(s.linkEnds).toLocaleDateString('en-GB'), level: 'warn' };
+  return { text: 'Results: ' + rwAgo(s.at, now), level: 'ok' };   // time of the PC's last check
+}
+
+function rwRenderChip(trackedCount, newCount) {
+  if (typeof document === 'undefined') return;
+  const info = rwChipInfo(trackedCount, newCount);
+  document.querySelectorAll('[data-rw-chip]').forEach(chip => {
+    chip.hidden = !info;
+    if (!info) return;
+    chip.textContent = info.text;
+    chip.className = 'rw-chip' + (info.level === 'ok' ? '' : ' is-' + info.level);
+    chip.title = 'Results tracker: open it';
+  });
 }
 
 async function rwEnablePush() {

@@ -569,16 +569,16 @@ function clearExamSystem() {
 }
 
 function clearAllExamSystems() {
-  if (!confirm('Clear all respiratory, cardiovascular and abdominal examination findings?')) return;
-  EXAM_SYSTEM_KEYS.forEach(sys => {
-    pushExamUndo(sys);
-    examMap[sys] = { regions: {}, pins: [] };
-    const notes = document.getElementById(EXAM_SYSTEMS[sys].notesId);
-    if (notes) notes.value = '';
+  clearWithUndo('Examination map cleared', () => {
+    EXAM_SYSTEM_KEYS.forEach(sys => {
+      pushExamUndo(sys);
+      examMap[sys] = { regions: {}, pins: [] };
+      const notes = document.getElementById(EXAM_SYSTEMS[sys].notesId);
+      if (notes) notes.value = '';
+    });
+    closeExamPanel();
+    renderExamMap();
   });
-  closeExamPanel();
-  renderExamMap();
-  showToast('Examination map cleared');
 }
 
 if (document.readyState === 'loading') {
@@ -698,8 +698,7 @@ function insertQuickExam() {
 }
 
 function clearQuickExam() {
-  clearQuickExamFields();
-  showToast('Physical examination cleared');
+  clearWithUndo('Physical examination cleared', clearQuickExamFields);
 }
 
 if (document.readyState === 'loading') {
@@ -931,7 +930,7 @@ function insertTraumaNote() {
 }
 
 function clearTraumaSection() {
-  if (confirm('Clear all trauma assessment inputs, selections, and pins?')) {
+  clearWithUndo('Trauma evaluation cleared', () => {
     clearTraumaPins();
     ['traumaAirwayPatency', 'traumaAirwayCSpine', 'traumaAirwayIntervention',
      'traumaRespInspection', 'traumaRespPalpation', 'traumaRespPercussion', 'traumaRespAuscultation', 'traumaRespIntervention',
@@ -962,8 +961,7 @@ function clearTraumaSection() {
     const odR = document.getElementById('traumaOdReadout'); if (odR) odR.textContent = '-- mm • Unassessed';
     const osR = document.getElementById('traumaOsReadout'); if (osR) osR.textContent = '-- mm • Unassessed';
 
-    if (typeof showToast === 'function') showToast('Trauma evaluation cleared');
-  }
+  });
 }
 
 // Tagged-template helper for the ATLS print sheet: every interpolated value is HTML-escaped

@@ -125,10 +125,34 @@ async function mpNew() {
   mpReload(false);
 }
 
-async function mpDelete(id) {
+// Discharge: the tab goes at once and the toast offers Undo; the patient is deleted from the account
+// 8 s later (or straight away if the page closes in between).
+let mpPending = null;   // { id, label, timer }
+function mpDelete(id) {
   const p = mpList.find(x => x.id === id);
-  if (!confirm(`Discharge ${p ? p.label : 'this patient'}?\n\nThe patient is removed from your account on every device. This cannot be undone.`)) return;
-  try { await mpApi('/' + id, 'DELETE'); } catch (e) { showToast('Could not remove: ' + e.message, 5000); return; }
+  if (mpPending) mpFinishDischarge();
+  const label = p ? p.label : 'this patient';
+  mpPending = { id, label, timer: setTimeout(mpFinishDischarge, 8000) };
+  mpRender();
+  if (document.getElementById('mpModal')?.classList.contains('active')) mpRenderOld();
+  showToast(`Discharged ${label}`, 8000, { label: 'Undo', run: () => {
+    if (!mpPending || mpPending.id !== id) return;
+    clearTimeout(mpPending.timer); mpPending = null;
+    mpRender();
+    if (document.getElementById('mpModal')?.classList.contains('active')) mpRenderOld();
+    showToast(`Kept ${label}`, 2500);
+  } });
+}
+
+function mpFinishDischarge() {
+  if (!mpPending) return;
+  const { id, timer } = mpPending;
+  clearTimeout(timer); mpPending = null;
+  mpDischargeNow(id);
+}
+
+async function mpDischargeNow(id) {
+  try { await mpApi('/' + id, 'DELETE'); } catch (e) { showToast('Could not remove: ' + e.message, 5000); mpRefresh(); return; }
   if (mpState().id === id) { mpClearLocal(); mpReload(false); return; }
   await mpRefresh();
   if (document.getElementById('mpModal')?.classList.contains('active')) mpRenderOld();
@@ -157,10 +181,10 @@ function mpRender() {
   const bar = document.getElementById('mpBar');
   if (!bar) return;
   bar.hidden = !mpSignedIn();
-  if (bar.hidden) return;
+  if (bar.hidden) { document.querySelectorAll('[data-mp-dot]').forEach(d => { d.hidden = true; }); return; }
   const cur = mpState().id;
-  const tabs = mpList.map(p => `<span class="mp-tab${p.id === cur ? ' mp-cur' : ''}">
-      <button type="button" role="tab" aria-selected="${p.id === cur}" data-on-click="mpOpen" data-args='${JSON.stringify([p.id])}' title="Last saved ${new Date(p.updatedAt).toLocaleString()} on ${rwEsc(p.device)}; deleted ${rwEsc(mpDate(mpDeletesAt(p)))} unless saved again">${rwEsc(p.label)}</button>
+  const tabs = mpShown().map(p => `<span class="mp-tab${p.id === cur ? ' mp-cur' : ''}">
+      <button type="button" role="tab" aria-selected="${p.id === cur}" data-on-click="mpOpen" data-args='${JSON.stringify([p.id])}' title="Last saved ${new Date(p.updatedAt).toLocaleString()} on ${rwEsc(p.device)}; deleted ${rwEsc(mpDate(mpDeletesAt(p)))} unless saved again"><span class="mp-dot ${mpColor(p.id)}" aria-hidden="true"></span>${rwEsc(p.label)}</button>
       <button type="button" class="mp-x" aria-label="Discharge ${rwEsc(p.label)}" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'>&times;</button></span>`);
   // a page being written but not yet saved shows as its own tab
   const old = mpOld().length;
@@ -173,10 +197,16 @@ function mpRender() {
   const curTab = document.querySelector('#mpTabs .mp-cur');
   if (curTab) document.getElementById('mpTabs').scrollLeft = curTab.offsetLeft - 12;   // the open patient's tab stays in view
   mpSetStatus(mpStatus);
+  // the open patient's colour on the patient line too (header, phone strip)
+  const curP = cur && mpShown().find(p => p.id === cur);
+  document.querySelectorAll('[data-mp-dot]').forEach(d => { d.className = 'mp-dot' + (curP ? ' ' + mpColor(cur) : ''); d.hidden = !curP; });
 }
+// One of six colours per patient id (mp-c0..5 in index.html), the same on every device
+const mpColor = (id) => 'mp-c' + (parseInt(String(id).slice(0, 6), 16) % 6 || 0);
 
 // ---------- Patients window: earlier versions of the open patient + old tabs ----------
-const mpOld = () => mpList.filter(p => Date.now() - p.updatedAt > MP_WARN_DAYS * 86400000);
+const mpShown = () => mpList.filter(p => !mpPending || p.id !== mpPending.id);   // a discharge waiting for Undo is hidden
+const mpOld = () => mpShown().filter(p => Date.now() - p.updatedAt > MP_WARN_DAYS * 86400000);
 const mpDeletesAt = (p) => p.updatedAt + MP_KEEP_DAYS * 86400000;
 const mpDate = (ms) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -286,7 +316,13 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   setInterval(() => { if (mpSignedIn()) mpPush(); }, MP_PUSH_MS);
   setInterval(() => { if (!document.hidden && mpSignedIn()) mpRefresh(); }, MP_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!mpSignedIn()) return; if (document.hidden) mpPush(); else mpRefresh(); });
-  window.addEventListener('pagehide', () => { if (mpSignedIn()) mpPush(); });
+  window.addEventListener('pagehide', () => {
+    if (mpPending) {   // closing within the Undo seconds: the discharge still happens
+      fetch('./api/patients/' + mpPending.id, { method: 'DELETE', keepalive: true, credentials: 'same-origin', headers: { 'x-eddoc': '1' } }).catch(() => {});
+      clearTimeout(mpPending.timer); mpPending = null;
+    }
+    if (mpSignedIn()) mpPush();
+  });
   window.addEventListener('online', () => { if (mpSignedIn()) mpPush(); });
   window.addEventListener('ed-account', (e) => { if (e.detail.signedIn) mpRefresh(); else mpSignedOut(); });
 });

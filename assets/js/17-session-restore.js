@@ -230,6 +230,55 @@ function applySavedSession(data) {
   }
 }
 
+// ---------- Undo for Clear buttons ----------
+// Clear acts at once; the toast offers Undo for 8 s, which puts back every field, chip, trauma and
+// exam selection (and the note, for Clear note) exactly as they were, through the same code that
+// restores a saved session. Edits made in those seconds are undone with it.
+const UNDO_MS = 8000;
+
+function clearWithUndo(message, clearFn, { note = false } = {}) {
+  const snap = { session: collectSession(), note: document.getElementById('docArea')?.value || '' };
+  clearFn();
+  // after clearSection's 150 ms animation, so the card status shows the cleared state
+  setTimeout(() => { if (typeof cbRefresh === 'function') cbRefresh(); saveSessionNow(); }, 200);
+  showToast(message, UNDO_MS, { label: 'Undo', run: () => setTimeout(() => undoClear(snap, note), 200) });
+}
+
+function undoClear(snap, note) {
+  const data = snap.session;
+  // every field back to its saved value, or to its default if it had none (IC first, as on restore)
+  const els = sessionFieldElements().sort((a, b) => (b.id === 'patientID') - (a.id === 'patientID'));
+  els.forEach(el => {
+    const has = Object.prototype.hasOwnProperty.call(data.values, el.id);
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      const want = has ? data.values[el.id] === true : el.defaultChecked;
+      if (el.checked !== want) { el.checked = want; sessionFire(el); }
+    } else if (el.tagName === 'SELECT') {
+      const def = Array.from(el.options).find(o => o.defaultSelected) || el.options[0];
+      const want = has ? data.values[el.id] : (def ? def.value : '');
+      if (el.value !== want) { el.value = want; sessionFire(el); }
+    } else {
+      const want = has ? String(data.values[el.id]) : el.defaultValue;
+      if (el.value !== want) { el.value = want; sessionFire(el); }
+    }
+  });
+  SESSION_CHIP_SCOPES.forEach(scope => sessionChipButtons(scope).forEach(b => b.classList.remove('active')));
+  restoreSessionChips(data.chips);
+  restoreSessionTrauma(data.trauma);
+  restoreSessionExam(data.exam);
+  hopiKeyOrder.clear();
+  (data.hopiOrder || []).forEach(([k, v]) => hopiKeyOrder.set(k, v));
+  cbInserted.clear();
+  (data.inserted || []).forEach(([k, v]) => cbInserted.set(k, v));
+  if (note) {
+    const area = document.getElementById('docArea');
+    if (area && area.value !== snap.note) { area.value = snap.note; area.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+  if (typeof cbRefresh === 'function') cbRefresh();
+  saveSessionNow();
+  showToast('Undone', 2000);
+}
+
 // ---------- The question on load ----------
 // Whoever opens ED Doc next on a shared computer sees this before choosing, so it names the
 // patient by first name only: enough for the doctor to recognise them, not the full name or IC.

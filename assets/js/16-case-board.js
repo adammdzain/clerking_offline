@@ -133,8 +133,50 @@ function cbRefresh() {
     status.querySelector('.cb-status-text').textContent = word;
     status.setAttribute('aria-label', done ? 'In note' : summary ? 'Not inserted yet' : 'Nothing entered');
   });
-  document.getElementById('cbPatient').textContent = cbPatientLine();
+  const patient = cbPatientLine();
+  document.getElementById('cbPatient').textContent = patient;
+  const strip = document.getElementById('cbPatientStripText');
+  if (strip) {   // phone: name and hospital ID first, so they survive the narrow screen
+    const v = (id) => (document.getElementById(id)?.value || '').trim();
+    strip.textContent = [v('patientName'), v('patientHospitalID'), v('patientAge'), v('patientGender')].filter(Boolean).join(' · ') || 'No patient entered';
+    strip.classList.toggle('is-empty', patient === 'No patient entered');
+    strip.title = strip.textContent;
+  }
   document.getElementById('noteStatus').textContent = cbNoteStatus(note);
+  cbGuideRefresh(!note.trim() && patient === 'No patient entered' &&
+    !Array.from(document.querySelectorAll('#main-sections .cb-summary')).some(l => l.classList.contains('has-data')));
+}
+
+// ---------- Getting-started card: only on an empty board, until "Hide tips" ----------
+const CB_GUIDE_OFF = 'ed_doc_guide_off';
+function cbGuideRefresh(empty) {
+  const guide = document.getElementById('cbGuide');
+  if (!guide) return;
+  let off = false;
+  try { off = localStorage.getItem(CB_GUIDE_OFF) === '1'; } catch (e) {}
+  guide.hidden = off || !empty;
+}
+
+function cbGuideGo(what) {
+  const card = document.getElementById('patient-demographic');
+  const button = card && card.querySelector('.main-collapsible');
+  if (button && button.getAttribute('aria-expanded') !== 'true') button.click();
+  if (what === 'ehis') { document.getElementById('btnEhisPaste')?.click(); return; }
+  setTimeout(() => {
+    card?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById('patientName')?.focus({ preventScroll: true });
+  }, 250);
+}
+
+function cbGuideHide() {
+  try { localStorage.setItem(CB_GUIDE_OFF, '1'); } catch (e) {}
+  document.getElementById('cbGuide').hidden = true;
+  showToast('Tips hidden on this device', 2500);
+}
+
+// "Get from eHIS" works only on a Windows work PC with the PC helper: not offered elsewhere
+if (typeof document !== 'undefined' && !/Windows/.test(navigator.userAgent)) {
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.cb-guide-win').forEach(el => { el.hidden = true; el.style.display = 'none'; }));
 }
 
 // Cards keep their order: an open card takes its own full row, so it never lets later tiles jump above it.

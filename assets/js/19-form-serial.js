@@ -421,21 +421,33 @@ function addSerialColumn() {
 function deleteSerialColumn(i) {
   const col = serialState && serialState.cols[i];
   if (!col) return;
-  if (Object.keys(col.cells).length && !confirm(`Delete the ${col.date} ${col.time} column and its results?`)) return;
+  const before = JSON.stringify(serialState);
   serialState.cols.splice(i, 1);
   saveSerialChart();
   renderSerialForm();
   refreshSerialPreview();
+  if (Object.keys(col.cells).length) serialOfferUndo(`Deleted the ${col.date} ${col.time} column`, before);
+}
+
+// Undo in the toast instead of "Are you sure?": the chart as it was goes back, on screen and on this device.
+function serialOfferUndo(message, before) {
+  showToast(message, 8000, { label: 'Undo', run: () => {
+    serialState = JSON.parse(before);
+    saveSerialChart();
+    renderSerialForm();
+    refreshSerialPreview();
+    showToast('Undone', 2000);
+  } });
 }
 
 function clearSerialPatient() {
   if (!serialState) return;
-  if (!confirm('Delete this patient\'s serial chart from this device?')) return;
+  const before = JSON.stringify(serialState);
   try { localStorage.removeItem(serialState.storedAs || serialStorageKey(serialState.rn)); } catch (e) {}
   serialState = newSerialState();
   renderSerialForm();
   refreshSerialPreview();
-  showToast('Serial chart cleared.', 3000);
+  serialOfferUndo('Serial chart cleared', before);
 }
 
 function getSerialLabs() {

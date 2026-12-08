@@ -45,6 +45,7 @@
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
     'mpOpen', 'mpNew', 'mpDelete', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
+    'cbGuideGo', 'cbGuideHide',
     // schema_editor.html and schema-editor.js
     'addChips', 'addChipGroup', 'renameChipGroup', 'moveChipGroup', 'deleteChipGroup', 'chooseSetupFile', 'closeAddModal', 'closeChipModal', 'deleteChip', 'deleteField',
     'deleteSubmenu', 'downloadTemplatesFile', 'loadSetupFile', 'moveChip', 'moveField',

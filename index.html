@@ -2384,6 +2384,7 @@
       --muted: #adb4bd;
       --border: #252a30;
       --border-strong: #49515b;
+      --ring: #7a838e;   /* empty-status circle: 4.5:1 on --panel */
       --accent: #86b5f7;
       --accent-hover: #a3c7fa;
       --accent-soft: #1a2a42;
@@ -2409,6 +2410,7 @@
       --muted: #5a626c;
       --border: #e1e5ea;
       --border-strong: #cbd1d9;
+      --ring: #8b939d;   /* empty-status circle: 3.1:1 on --panel */
       --accent: #1d5fbf;
       --accent-hover: #174e9e;
       --accent-soft: #e2ecfa;
@@ -3056,6 +3058,43 @@
     .mp-ver { display:flex; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:13px; }
     .mp-ver-note { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #mpOldBtn { color:var(--danger, #dc2626); }
+    /* One colour per My patients tab, also on the patient line, so the open patient is recognised at a glance */
+    .mp-dot { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+    .mp-dot[hidden] { display:none; }
+    .mp-c0 { background:#3b82f6; } .mp-c1 { background:#10b981; } .mp-c2 { background:#f59e0b; }
+    .mp-c3 { background:#ec4899; } .mp-c4 { background:#8b5cf6; } .mp-c5 { background:#14b8a6; }
+    .cb-patient { display:flex; align-items:center; min-width:0; }
+    /* Results tracker status: on the My patients bar, and on the phone's patient strip */
+    .rw-chip { flex:none; margin-left:auto; border:1px solid var(--border); border-radius:999px; background:var(--panel-2, transparent); color:var(--text-2, var(--text));
+      font:inherit; font-size:12px; line-height:16px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+    .rw-chip[hidden] { display:none; }
+    .rw-chip.is-warn { color:#b45309; border-color:#f59e0b; }
+    html[data-theme="dark"] .rw-chip.is-warn, html:not([data-theme]) .rw-chip.is-warn { color:#fbbf24; }
+    .rw-chip.is-alert { color:#fff; background:var(--danger, #dc2626); border-color:var(--danger, #dc2626); font-weight:600; }
+    .cb-patient-strip { display:none; }
+    @media (max-width: 768px) {
+      #cbPatient, .cb-patient { display:none; }
+      .mp-bar .rw-chip { display:none; }
+      .cb-patient-strip { display:flex; align-items:center; gap:4px; position:sticky; top:0; z-index:39; padding:7px var(--board-gutter, 12px);
+        background:var(--panel); border-bottom:1px solid var(--border); font-size:14px; font-weight:600; min-height:36px; }
+      #cbPatientStripText { flex:1 1 auto; min-width:50%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .cb-patient-strip .rw-chip { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:3px 8px; }
+      #cbPatientStripText.is-empty { color:var(--muted); font-weight:500; }
+    }
+    /* Getting-started card on an empty board */
+    .cb-guide { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; justify-content:space-between; max-width:1480px; margin:16px auto 0;
+      padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius-lg, 12px); background:var(--panel); font-size:14px; line-height:20px; }
+    .cb-guide[hidden] { display:none; }
+    .cb-guide-text { flex:1 1 420px; min-width:0; }
+    .cb-guide ol { margin:6px 0 6px 20px; padding:0; }
+    .cb-guide p { margin:0; font-size:13px; color:var(--muted); }
+    .cb-guide-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .cb-guide-hide { color:var(--muted); }
+    @media (max-width: 1480px) { .cb-guide { margin-left:var(--board-gutter); margin-right:var(--board-gutter); } }
+    @media screen and (min-width: 1181px) { .cb-guide { margin:16px calc(var(--dock-w) + 2 * var(--board-gutter)) 0 var(--board-gutter); max-width:none; } }
+    /* Undo in the toast */
+    .toast.has-action { pointer-events:auto; display:flex; align-items:center; gap:4px; }
+    .toast-action { margin-left:10px; padding:4px 6px; border:0; background:transparent; color:inherit; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
     @media (max-width: 600px) { .mp-bar { flex-wrap:wrap; row-gap:4px; } .mp-tabs { flex:1 0 100%; } .mp-status { margin-left:auto; } }
     .mp-status, .mp-empty { font-size:12px; color:var(--muted); white-space:nowrap; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
@@ -3184,7 +3223,7 @@
     .main-collapsible.active .cb-summary { display: none; }
 
     .cb-status { display: inline-flex; flex: none; width: 16px; height: 16px; }
-    .cb-status svg { width: 16px; height: 16px; fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+    .cb-status svg { width: 16px; height: 16px; fill: none; stroke: var(--ring, #7a838e); stroke-width: 1.5; }
     .cb-status .dot { fill: var(--accent); stroke: none; opacity: 0; transform: scale(.4); transform-origin: 8px 8px; transition: opacity .18s ease, transform .22s var(--ease-out); }
     .cb-status .ring { transition: stroke .2s ease, fill .2s ease; }
     .cb-status .tick { stroke: var(--accent-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .3s var(--ease-out) .06s; }
@@ -3776,7 +3815,7 @@
   <header>
     <div class="cb-brand">
       <h1><svg class="cb-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13h5l2.5-7 4.5 13 2.5-6H22"/></svg>ED Doc</h1>
-      <span id="cbPatient"></span>
+      <span class="cb-patient"><span class="mp-dot" data-mp-dot hidden aria-hidden="true"></span><span id="cbPatient"></span></span>
     </div>
     <div class="button-row" style="margin-top:0">
       <div class="forms-menu header-ehis" id="ehisMenu">
@@ -3818,8 +3857,34 @@
       <button type="button" class="btn-secondary mp-new" id="mpHistBtn" hidden data-on-click="openMpModal" data-args='[]' title="Earlier versions of this patient"><span>Versions</span></button>
       <button type="button" class="btn-secondary mp-new" data-on-click="mpNew" data-args='[]'><span>+ New patient</span></button>
       <span id="mpStatus" class="mp-status" aria-live="polite"></span>
+      <button type="button" class="rw-chip" data-rw-chip hidden data-on-click="openResultsWatchModal" data-args='[]'></button>
     </div>
   </header>
+
+  <!-- Phone: who this page is about, always in view (16-case-board.js fills it); the tracker status beside it -->
+  <div id="cbPatientStrip" class="cb-patient-strip">
+    <span class="mp-dot" data-mp-dot hidden aria-hidden="true"></span>
+    <span id="cbPatientStripText"></span>
+    <button type="button" class="rw-chip" data-rw-chip hidden data-on-click="openResultsWatchModal" data-args='[]'></button>
+  </div>
+
+  <!-- Empty board: the first steps and where things are (16-case-board.js shows it only while nothing is entered) -->
+  <section id="cbGuide" class="cb-guide" hidden aria-label="Getting started">
+    <div class="cb-guide-text">
+      <b>Start a patient</b>
+      <ol>
+        <li>Fill <b>Patient Demographic</b><span class="cb-guide-win">, or press <b>Get from eHIS</b> on a work PC</span></li>
+        <li>Open a card, tap the findings, press <b>Insert</b></li>
+        <li><b>Copy Notes</b> and paste them into eHIS</li>
+      </ol>
+      <p>In the header: <b>Forms</b> (PAT 301, RA301, referral letter, Serial Chart), <b>eHIS</b> (order bloods, Results tracker) and <b>Sign in</b> to open your patients on your phone too.</p>
+    </div>
+    <div class="cb-guide-actions">
+      <button type="button" class="btn-bt105" data-on-click="cbGuideGo" data-args='["demographic"]'><span>Patient Demographic</span></button>
+      <button type="button" class="btn-secondary cb-guide-win" data-on-click="cbGuideGo" data-args='["ehis"]'><span>Get from eHIS</span></button>
+      <button type="button" class="btn-secondary cb-guide-hide" data-on-click="cbGuideHide" data-args='[]'><span>Hide tips</span></button>
+    </div>
+  </section>
 
   <div id="main-sections">
 
@@ -6261,7 +6326,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
     <button type="button" class="btn-primary" id="updateReloadBtn">Update now</button>
   </div>
 
-  <div id="toast" class="toast">Copied to clipboard!</div>
+  <div id="toast" class="toast" role="status" aria-live="polite">Copied to clipboard!</div>
 
   <script src="./assets/js/00-html.js"></script>
   <script src="./assets/js/00-events.js"></script>
