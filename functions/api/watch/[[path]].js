@@ -4,26 +4,42 @@
 //                                          one PC per doctor: linking another unlinks the old one
 //   DELETE /api/watch/pc                   unlink
 //   GET    /api/watch/state  -> the PC's latest check (+ linked, lastSeen) or 404
-//   GET    /api/watch/pc     -> { linked, pc, lastSeen }  tracker status for the Account window
+//   GET    /api/watch/pc     -> { linked, pc, lastSeen, linkedAt, expiresAt }  tracker status for the Account window
 //   POST|DELETE /api/watch/sub { endpoint } notifications for this device
 //   GET    /api/watch/vapid  -> { key }    public key for subscribing
 //   POST   /api/watch/seen { ld, keys }    results marked Seen (state GET returns them as seen: { LD: [keys] })
 // The linked PC (Authorization: Bearer <token>):
+//   GET    /api/watch/who    -> { name, account }  whose link this is: the helper asks the doctor before saving it
 //   GET    /api/watch/list   -> { items: [{ ld, label }] }  = My patients tabs with an eHIS ID
 //   PUT    /api/watch/state[?notify=1]  { at, pc, err, new, items }
-import { json, getSession, sha256, audit, deviceName, randomToken } from '../../../lib/session.js';
+import { json, getSession, sha256, audit, deviceName, randomToken, purgeOld, KEEP_MS } from '../../../lib/session.js';
 import { vapidKeys, notifyUser, PUSH_HOSTS } from '../../../lib/push.js';
 
 const MAX_STATE = 2000000;
 const LD = /^[A-Z]{2}\d{6,10}$/, SEEN_KEEP_MS = 3 * 24 * 3600 * 1000;
+// A PC's link token ends 30 days after linking (Set up on this PC again to renew), or after 7 days
+// without a check (PC gone). A token copied off a PC cannot feed results to the doctor for long.
+const LINK_MAX_MS = 30 * 24 * 3600 * 1000, LINK_IDLE_MS = 7 * 24 * 3600 * 1000;
+const linkEnds = (w) => w.created_at + LINK_MAX_MS;
+const linkOver = (w, now) => now > linkEnds(w) || now - Math.max(w.last_seen || 0, w.created_at) > LINK_IDLE_MS;
 
-async function watcher(request, env) {
+// The account's linked PC, or null; an ended link is removed here.
+async function linkedPc(env, userId, now) {
+  const w = await env.DB.prepare('SELECT created_at, last_seen FROM watchers WHERE user_id = ?').bind(userId).first();
+  if (!w || !linkOver(w, now)) return w;
+  await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(userId).run();
+  await audit(env, userId, 'results tracker: PC link ended', 'server');
+  return null;
+}
+
+async function watcher(request, env, now) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
   const hash = await sha256(m[1]);
   const row = await env.DB.prepare('SELECT user_id FROM watchers WHERE token_hash = ?').bind(hash).first();
-  if (!row) return null;
-  await env.DB.prepare('UPDATE watchers SET last_seen = ? WHERE token_hash = ?').bind(Date.now(), hash).run();
+  if (!row || !await linkedPc(env, row.user_id, now)) return null;
+  await env.DB.prepare('UPDATE watchers SET last_seen = ? WHERE token_hash = ?').bind(now, hash).run();
+  await purgeOld(env, now);
   return row.user_id;
 }
 
@@ -32,15 +48,21 @@ export async function onRequest({ request, env, params, waitUntil }) {
   const route = (params.path || []).join('/');
   const method = request.method;
   const url = new URL(request.url);
+  const now = Date.now();
 
   if (route === 'vapid' && method === 'GET') return json({ key: (await vapidKeys(env)).pub });
 
   // ---- the work PC ----
-  if (route === 'list' || (route === 'state' && method === 'PUT')) {
-    const userId = await watcher(request, env);
+  if (route === 'list' || route === 'who' || (route === 'state' && method === 'PUT')) {
+    const userId = await watcher(request, env, now);
     if (!userId) return json({ error: 'this PC is not linked (Set up on this PC again)' }, 401);
+    if (route === 'who' && method === 'GET') {
+      const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(userId).first();
+      return json({ name: u.name, account: u.email.startsWith('user:') ? 'ID ' + u.email.slice(5) : u.email });
+    }
     if (route === 'list' && method === 'GET') {
-      const { results } = await env.DB.prepare("SELECT ld, label FROM patients WHERE user_id = ? AND ld != '' ORDER BY created_at").bind(userId).all();
+      const { results } = await env.DB.prepare("SELECT ld, label FROM patients WHERE user_id = ? AND ld != '' AND updated_at >= ? ORDER BY created_at")
+        .bind(userId, now - KEEP_MS).all();
       return json({ items: results });
     }
     if (route === 'state') {
@@ -69,11 +91,11 @@ export async function onRequest({ request, env, params, waitUntil }) {
     return json({ token });
   }
   if (route === 'pc' && method === 'GET') {
-    const w = await env.DB.prepare('SELECT created_at, last_seen FROM watchers WHERE user_id = ?').bind(s.userId).first();
+    const w = await linkedPc(env, s.userId, now);
     if (!w) return json({ linked: false });
     const st = await env.DB.prepare("SELECT json_extract(data, '$.pc') AS pc, at FROM watch_state WHERE user_id = ?").bind(s.userId).first();
     // the stored check may be from the PC linked before this one: name it only once the new PC has reported
-    return json({ linked: true, pc: st && st.at > w.created_at ? st.pc || '' : '', lastSeen: w.last_seen || 0 });
+    return json({ linked: true, pc: st && st.at > w.created_at ? st.pc || '' : '', lastSeen: w.last_seen || 0, linkedAt: w.created_at, expiresAt: linkEnds(w) });
   }
   if (route === 'pc' && method === 'DELETE') {
     await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(s.userId).run();
@@ -82,12 +104,12 @@ export async function onRequest({ request, env, params, waitUntil }) {
   }
   if (route === 'state' && method === 'GET') {
     const row = await env.DB.prepare('SELECT data FROM watch_state WHERE user_id = ?').bind(s.userId).first();
-    const w = await env.DB.prepare('SELECT last_seen FROM watchers WHERE user_id = ?').bind(s.userId).first();
+    const w = await linkedPc(env, s.userId, now);
     if (!row) return json({ error: 'none', linked: !!w }, 404);
     const { results } = await env.DB.prepare('SELECT ld, key FROM watch_seen WHERE user_id = ?').bind(s.userId).all();
     const seen = {};
     for (const r of results) (seen[r.ld] = seen[r.ld] || []).push(r.key);
-    return json({ ...JSON.parse(row.data), linked: !!w, seen });
+    return json({ ...JSON.parse(row.data), linked: !!w, linkEnds: w ? linkEnds(w) : 0, seen });
   }
   if (route === 'seen' && method === 'POST') {
     let b = {};

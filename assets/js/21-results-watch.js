@@ -150,11 +150,13 @@ function rwRender() {
   const pc = document.getElementById('rwPcLine');
   if (rwState && rwState.at) {
     const old = Date.now() - new Date(rwState.at).getTime() > RW_STALE_MIN * 60000;
+    const linkSoon = rwState.linked && rwState.linkEnds && rwState.linkEnds - Date.now() < 3 * 86400000;   // 30-day link (functions/api/watch)
     pc.textContent = !rwState.linked ? 'No work PC is checking (Set up on this PC on a work PC).'
       : `Last check by ${rwState.pc || 'the PC'}: ${rwAgo(rwState.at)}` + (rwState.err ? ` - problem: ${rwState.err}` : '') +
         (rwState.gasErr ? ` - blood gases: ${rwState.gasErr}` : '') +
-        (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '');
-    pc.style.color = !rwState.linked || old || rwState.err || rwState.gasErr ? 'var(--danger, #dc2626)' : '';
+        (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '') + (linkSoon ?
+        ` - the link ends ${new Date(rwState.linkEnds).toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it` : '');
+    pc.style.color = !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr ? 'var(--danger, #dc2626)' : '';
   } else { pc.textContent = 'No check from a work PC yet (Set up on this PC on a work PC).'; pc.style.color = ''; }
   const rows = tracked.map(i => {
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
@@ -209,6 +211,8 @@ async function rwSetUpPc(btn) {
   try { token = (await rwApi('pc', 'POST')).token; }
   catch (err) { showToast('Could not set up: ' + err.message, 6000); return; }
   return ehisRequest('watch', btn, 'Set up on this PC', (d) => {
+    // the helper asks on the PC first; a No (or any failure) leaves the new link unused, so drop it
+    if (!d.ok) rwApi('pc', 'DELETE').catch(() => {});
     showToast(d.ok ? `Tracker running on ${d.pc}.` + (d.ehisLogin ? '' : ' No eHIS login is saved on this PC: open eHIS > PC helper > Setup first.') : 'Setup failed: ' + (d.error || '?'), 8000);
     setTimeout(rwRefresh, 20000);
   }, null, '/' + token);

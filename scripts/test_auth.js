@@ -61,7 +61,7 @@ function d1() {
   let res = await signIn('1');
   assert.strictEqual(res.headers.get('location'), O + '/#signin=ok');
   const own = cookieOf(res, 'ed_session');
-  assert.match(own, /^ed_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000$/);
+  assert.match(own, /^ed_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/);
   res = await signIn('0');
   const shared = cookieOf(res, 'ed_session');
   assert.ok(shared && !/Max-Age/.test(shared), 'shared PC cookie ends with the browser');
@@ -100,6 +100,19 @@ function d1() {
   assert.strictEqual(await S.getSession(req(shared), env, t + 89 * 60000), null, '31 min idle: signed out');
   assert.strictEqual(await S.getSession(req(shared), env, t + 60 * 60000), null, 'and the session is gone for good');
   assert.ok(await S.getSession(req(own), env, t + 5 * 24 * 3600000), 'own device: 5 days idle is fine');
+  res = await signIn('1'); const own2 = cookieOf(res, 'ed_session');
+  assert.strictEqual(await S.getSession(req(own2), env, t + 31 * 24 * 3600000), null, 'own device: 31 days unused = signed out');
+
+  // taken off ALLOWED_EMAILS: signed out on every device at the next request, not after 30 days
+  idClaims = { email: 'other@example.com', name: 'Dr Other' };
+  const oth1 = cookieOf(await signIn('1'), 'ed_session'), oth2 = cookieOf(await signIn('0'), 'ed_session');
+  idClaims = {};
+  assert.strictEqual((await call('me', { cookie: val(oth1) })).status, 200);
+  env.ALLOWED_EMAILS = 'doc@example.com';
+  assert.strictEqual((await call('me', { cookie: val(oth1) })).status, 401, 'removed from the list: signed out');
+  assert.strictEqual(DB.raw.prepare("SELECT count(*) n FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'other@example.com'").get().n, 0, 'every device of it');
+  assert.strictEqual((await call('me', { cookie: val(oth2) })).status, 401);
+  env.ALLOWED_EMAILS = 'doc@example.com, other@example.com';
 
   // sign out, sign out everywhere
   res = await signIn('0'); const s2 = cookieOf(res, 'ed_session');
@@ -140,7 +153,7 @@ function d1() {
   assert.ok(ali && !/Max-Age/.test(ali), 'shared PC cookie');
   assert.deepStrictEqual(await call('me', { cookie: val(ali) }).then(r => r.json()), { email: '', username: 'ali', name: 'Dr Ali', trusted: false });
   assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 401, 'the temporary password is gone');
-  assert.match(cookieOf(await login({ username: 'ali', password: 'my own long pw', trust: true }), 'ed_session'), /Max-Age=15552000/, 'own device');
+  assert.match(cookieOf(await login({ username: 'ali', password: 'my own long pw', trust: true }), 'ed_session'), /Max-Age=2592000/, 'own device');
   assert.strictEqual((await call('admin/users', { cookie: val(ali) })).status, 403, 'a password account is never admin');
 
   // 5 wrong in a row: locked 15 min, even for the right password; the admin's reset unlocks
@@ -152,14 +165,26 @@ function d1() {
   assert.strictEqual((await call('me', { cookie: val(ali) })).status, 401, 'reset signs the account out everywhere');
   assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 403, 'unlocked, new temporary password');
   const aliId = DB.raw.prepare("SELECT id FROM users WHERE email = 'user:ali'").get().id;
+  // Ali's patients, tracker PC and notifications go with the ID; another doctor's stay
+  const nowP = Date.now(), docId = DB.raw.prepare("SELECT id FROM users WHERE email = 'doc@example.com'").get().id;
+  const insP = DB.raw.prepare("INSERT INTO patients (id, user_id, label, ld, data, version, created_at, updated_at) VALUES (?, ?, 'P', '', '{}', 1, ?, ?)");
+  insP.run('a'.repeat(32), aliId, nowP, nowP); insP.run('d'.repeat(32), docId, nowP, nowP);
+  DB.raw.prepare("INSERT INTO patient_history (patient_id, version, data, saved_at) VALUES (?, 1, '{}', ?)").run('a'.repeat(32), nowP);
+  DB.raw.prepare('INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, ?, ?)').run('h', aliId, nowP);
+  DB.raw.prepare("INSERT INTO push_subs (endpoint, user_id, created_at) VALUES ('https://fcm.googleapis.com/x', ?, ?)").run(aliId, nowP);
   assert.strictEqual((await post('admin/remove', { username: 'ali' }, doc)).status, 200);
   assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 401, 'removed');
-  assert.ok(DB.raw.prepare('SELECT 1 FROM users WHERE id = ?').get(aliId), 'the account (and its patients) stays');
+  for (const tbl of ['patients', 'watchers', 'push_subs']) assert.strictEqual(DB.raw.prepare(`SELECT count(*) n FROM ${tbl} WHERE user_id = ?`).get(aliId).n, 0, 'removed ID: no ' + tbl);
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history').get().n, 0, 'nor earlier versions');
+  assert.ok(DB.raw.prepare('SELECT 1 FROM patients WHERE user_id = ?').get(docId), "another doctor's patient stays");
   assert.strictEqual((await post('admin/reset', { username: 'ali' }, doc)).status, 404);
+  // an ID left over from before this rule, with patients still on it: made again, it starts empty
+  insP.run('b'.repeat(32), aliId, nowP, nowP);
   made = await (await post('admin/create', { username: 'ali', name: 'Dr Ali' }, doc)).json();
-  assert.strictEqual(DB.raw.prepare('SELECT user_id FROM logins').get().user_id, aliId, 'the same ID gets its old account back');
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patients WHERE user_id = ?').get(aliId).n, 0, 'the same ID made again starts with no patients');
   const ev2 = DB.raw.prepare('SELECT event FROM audit').all().map(r => r.event);
-  for (const e of ['admin: made ID ali', 'password set', 'wrong password: locked 15 min', 'admin: reset password of ali', 'admin: removed ID ali']) assert.ok(ev2.includes(e), 'audit has ' + e);
+  for (const e of ['admin: made ID ali', 'password set', 'wrong password: locked 15 min', 'admin: reset password of ali', 'admin: removed ID ali and its patients',
+    'signed out everywhere: account no longer allowed']) assert.ok(ev2.includes(e), 'audit has ' + e);
 
   // not configured = clear error, not a crash
   assert.strictEqual((await onRequest({ request: new Request(O + '/api/auth/me'), env: {}, params: { path: ['me'] } })).status, 503);

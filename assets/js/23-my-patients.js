@@ -11,7 +11,8 @@
    ======================================================= */
 const MP_KEY = 'ed_mp';
 const MP_PUSH_MS = 4000, MP_POLL_MS = 60000;
-const MP_OLD_DAYS = 30;   // "Discharge?" reminder for tabs not saved for this long (nothing is deleted by itself)
+const MP_KEEP_DAYS = 5;   // the server deletes a patient this long after its last save (lib/session.js KEEP_MS)
+const MP_WARN_DAYS = 4;   // tabs not saved for this long are listed under Patients > Deleted soon
 let mpList = [], mpBusy = false, mpStatus = '';
 
 function mpState() { try { return JSON.parse(localStorage.getItem(MP_KEY)) || {}; } catch (e) { return {}; } }
@@ -159,13 +160,13 @@ function mpRender() {
   if (bar.hidden) return;
   const cur = mpState().id;
   const tabs = mpList.map(p => `<span class="mp-tab${p.id === cur ? ' mp-cur' : ''}">
-      <button type="button" role="tab" aria-selected="${p.id === cur}" data-on-click="mpOpen" data-args='${JSON.stringify([p.id])}' title="Last saved ${new Date(p.updatedAt).toLocaleString()} on ${rwEsc(p.device)}">${rwEsc(p.label)}</button>
+      <button type="button" role="tab" aria-selected="${p.id === cur}" data-on-click="mpOpen" data-args='${JSON.stringify([p.id])}' title="Last saved ${new Date(p.updatedAt).toLocaleString()} on ${rwEsc(p.device)}; deleted ${rwEsc(mpDate(mpDeletesAt(p)))} unless saved again">${rwEsc(p.label)}</button>
       <button type="button" class="mp-x" aria-label="Discharge ${rwEsc(p.label)}" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'>&times;</button></span>`);
   // a page being written but not yet saved shows as its own tab
   const old = mpOld().length;
   const hist = document.getElementById('mpHistBtn'), oldBtn = document.getElementById('mpOldBtn');
   if (hist) hist.hidden = !cur;
-  if (oldBtn) { oldBtn.hidden = !old; oldBtn.querySelector('span').textContent = `${old} older than ${MP_OLD_DAYS} days`; }
+  if (oldBtn) { oldBtn.hidden = !old; oldBtn.querySelector('span').textContent = `${old} deleted soon`; }
   if (!cur && !mpIsEmpty(mpSnapshot())) tabs.push(`<span class="mp-tab mp-cur"><button type="button" role="tab" aria-selected="true">${rwEsc(mpLabel(mpSnapshot()))} (saving)</button></span>`);
   // labels and device names are escaped (rwEsc); data-args only ever hold 32-hex ids
   document.getElementById('mpTabs').innerHTML = tabs.join('') || '<span class="mp-empty">No patients yet: start writing and this patient gets a tab.</span>';
@@ -175,7 +176,8 @@ function mpRender() {
 }
 
 // ---------- Patients window: earlier versions of the open patient + old tabs ----------
-const mpOld = () => mpList.filter(p => Date.now() - p.updatedAt > MP_OLD_DAYS * 86400000);
+const mpOld = () => mpList.filter(p => Date.now() - p.updatedAt > MP_WARN_DAYS * 86400000);
+const mpDeletesAt = (p) => p.updatedAt + MP_KEEP_DAYS * 86400000;
 const mpDate = (ms) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 async function openMpModal(section) {
@@ -244,13 +246,13 @@ function mpRenderOld() {
   document.getElementById('mpOldBox').hidden = !old.length;
   // labels escaped (rwEsc); data-args hold 32-hex ids only
   document.getElementById('mpOldList').innerHTML = old.map(p => `<div class="mp-ver">
-      <div style="flex:1; min-width:0;"><b>${rwEsc(p.label)}</b> - last saved ${rwEsc(mpDate(p.updatedAt))}</div>
+      <div style="flex:1; min-width:0;"><b>${rwEsc(p.label)}</b> - last saved ${rwEsc(mpDate(p.updatedAt))}, deleted ${rwEsc(mpDate(mpDeletesAt(p)))}</div>
       <button type="button" class="btn-secondary" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'><span>Discharge</span></button></div>`).join('');
 }
 
 async function mpDischargeOld() {
   const old = mpOld();
-  if (!old.length || !confirm(`Discharge all ${old.length} patients not saved for ${MP_OLD_DAYS} days?\n\nThey are removed from your account on every device. This cannot be undone.`)) return;
+  if (!old.length || !confirm(`Discharge all ${old.length} patients not saved for ${MP_WARN_DAYS} days now?\n\nThey are removed from your account on every device. This cannot be undone.`)) return;
   const cur = mpState().id;
   for (const p of old) { try { await mpApi('/' + p.id, 'DELETE'); } catch (e) { showToast('Could not remove ' + p.label + ': ' + e.message, 5000); } }
   if (old.some(p => p.id === cur)) { mpClearLocal(); mpReload(false); return; }

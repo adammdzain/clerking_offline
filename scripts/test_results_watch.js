@@ -64,7 +64,7 @@ function d1() {
   // ---- server ----
   const { onRequest } = await import(pathToFileURL(path.join(__dirname, '../functions/api/watch/[[path]].js')).href);
   const S = await import(pathToFileURL(path.join(__dirname, '../lib/session.js')).href);
-  const DB = d1(), env = { DB }, now = Date.now(), tokens = {}, waits = [];
+  const DB = d1(), env = { DB, ALLOWED_EMAILS: 'a@x, b@x' }, now = Date.now(), tokens = {}, waits = [];
   for (const [uid, email] of [[1, 'a@x'], [2, 'b@x']]) {
     DB.raw.prepare('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)').run(uid, email, now);
     tokens[uid] = S.randomToken();
@@ -169,5 +169,32 @@ function d1() {
   assert.strictEqual((await call('list', { bearer: t2 })).status, 401);
   assert.strictEqual((await J(await call('state', { uid: 1 }))).body.linked, false, 'devices see that no PC is checking');
   assert.deepStrictEqual((await J(await call('pc', { uid: 1 }))).body, { linked: false }, 'Account window: Off');
+
+  // who: the helper shows whose account a link belongs to before saving it
+  const t3 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
+  DB.raw.prepare("UPDATE users SET name = 'Dr A' WHERE id = 1").run();
+  assert.deepStrictEqual((await J(await call('who', { bearer: t3 }))).body, { name: 'Dr A', account: 'a@x' });
+  assert.strictEqual((await call('who', { bearer: 'B'.repeat(43) })).status, 401);
+  DB.raw.prepare("INSERT INTO users (id, email, name, created_at) VALUES (3, 'user:siti', 'Dr Siti', ?)").run(now);
+  DB.raw.prepare("INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, 3, ?)").run(await S.sha256('C'.repeat(43)), now);
+  assert.strictEqual((await J(await call('who', { bearer: 'C'.repeat(43) }))).body.account, 'ID siti', 'ID accounts by their ID');
+
+  // the link ends 30 days after linking, or after 7 days without a check
+  const p1 = await J(await call('pc', { uid: 1 }));
+  assert.ok(Math.abs(p1.body.expiresAt - (p1.body.linkedAt + 30 * 864e5)) < 1, 'Account window shows when the link ends');
+  assert.ok((await J(await call('state', { uid: 1 }))).body.linkEnds > now, 'so does the Results tracker');
+  DB.raw.prepare('UPDATE watchers SET created_at = ?, last_seen = ? WHERE user_id = 1').run(now - 31 * 864e5, now - 60000);
+  assert.strictEqual((await call('list', { bearer: t3 })).status, 401, '30 days: ended even while checking');
+  assert.deepStrictEqual((await J(await call('pc', { uid: 1 }))).body, { linked: false });
+  const t4 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
+  DB.raw.prepare('UPDATE watchers SET created_at = ?, last_seen = ? WHERE user_id = 1').run(now - 10 * 864e5, now - 8 * 864e5);
+  assert.strictEqual((await call('list', { bearer: t4 })).status, 401, '7 days without a check: ended');
+  assert.strictEqual((await J(await call('state', { uid: 1 }))).body.linked, false);
+  assert.ok(DB.raw.prepare('SELECT event FROM audit').all().some(e => e.event === 'results tracker: PC link ended'));
+
+  // the PC only looks up patients saved in the last 5 days
+  const t5 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
+  DB.raw.prepare("UPDATE patients SET updated_at = ? WHERE id = ?").run(now - 6 * 864e5, '1'.repeat(32));
+  assert.deepStrictEqual((await J(await call('list', { bearer: t5 }))).body.items, [], 'a patient past 5 days is not checked');
   console.log('results tracker checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

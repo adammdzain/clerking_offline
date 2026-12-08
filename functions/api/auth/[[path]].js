@@ -8,11 +8,11 @@
 //   POST /api/auth/login { username, password, trust, newPassword? }  ID + password sign-in;
 //        403 { mustChange } until a temporary password is replaced; 5 wrong = locked 15 min
 //   Admin (Google accounts in ADMIN_EMAILS): GET admin/users, POST admin/create { username, name },
-//        POST admin/reset { username } and admin/remove { username } (patients are kept)
+//        POST admin/reset { username } and admin/remove { username } (its patients are deleted too)
 // Settings (Pages env, never in the repo): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (secret),
 // ALLOWED_EMAILS (comma list: who may have an account), ADMIN_EMAILS (who makes ID + password accounts).
 import { COOKIE, json, randomToken, sha256, readCookie, sessionCookie, clearCookie, deviceName, audit, getSession,
-  TRUSTED_MS, SHARED_MAX_MS } from '../../../lib/session.js';
+  listed, wipeUserData, TRUSTED_MS, SHARED_MAX_MS } from '../../../lib/session.js';
 import { hashPassword, checkPassword, DUMMY_HASH, tempPassword, MIN_LENGTH, USERNAME } from '../../../lib/password.js';
 
 const STATE_COOKIE = 'ed_oauth';
@@ -21,7 +21,6 @@ const back = (origin, hash, cookies = []) => {
   for (const c of cookies) h.append('set-cookie', c);
   return new Response(null, { status: 302, headers: h });
 };
-const listed = (list, email) => String(list || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(email);
 const allowed = (env, email) => listed(env.ALLOWED_EMAILS, email);
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60 * 1000;
 async function startSession(env, userId, trusted, device, now) {
@@ -120,7 +119,7 @@ export async function onRequest({ request, env, params }) {
   if (!s) return json({ error: 'signed out' }, 401, readCookie(request, COOKIE) ? { 'set-cookie': clearCookie() } : {});
 
   if (route === 'me' && method === 'GET') {
-    // the own device's cookie is renewed with each visit, so it only lapses after 180 days unused
+    // the own device's cookie is renewed with each visit, so it only lapses after 30 days unused
     const me = s.email.startsWith('user:') ? { email: '', username: s.email.slice(5), name: s.name, trusted: s.trusted } : { email: s.email, name: s.name, trusted: s.trusted };
     if (listed(env.ADMIN_EMAILS, s.email)) me.admin = true;
     return json(me, 200, s.trusted ? { 'set-cookie': sessionCookie(readCookie(request, COOKIE), true) } : {});
@@ -156,9 +155,10 @@ export async function onRequest({ request, env, params }) {
       const name = String(b.name || '').trim().slice(0, 100);
       if (!name) return json({ error: 'Enter the doctor\'s name.' }, 400);
       if (login) return json({ error: 'That ID is taken.' }, 409);
-      // the same ID made again gets its old account (and patients) back
+      // an ID made again (it may now be a different doctor) starts empty: nothing of the old owner's comes back
       await env.DB.prepare('INSERT INTO users (email, name, created_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET name = excluded.name').bind('user:' + username, name, now).run();
       const user = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind('user:' + username).first();
+      await wipeUserData(env, user.id);
       const password = tempPassword();
       await env.DB.prepare('INSERT INTO logins (username, user_id, pw, must_change, created_at) VALUES (?, ?, ?, 1, ?)').bind(username, user.id, await hashPassword(password), now).run();
       await audit(env, s.userId, 'admin: made ID ' + username, device);
@@ -174,8 +174,8 @@ export async function onRequest({ request, env, params }) {
     }
     if (route === 'admin/remove') {
       await env.DB.prepare('DELETE FROM logins WHERE username = ?').bind(username).run();
-      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(login.user_id).run();
-      await audit(env, s.userId, 'admin: removed ID ' + username, device);
+      await wipeUserData(env, login.user_id);   // signed out everywhere; patients, tracker and notifications gone
+      await audit(env, s.userId, 'admin: removed ID ' + username + ' and its patients', device);
       return json({ ok: true });
     }
   }

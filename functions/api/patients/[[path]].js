@@ -8,7 +8,9 @@
 //   GET    /api/patients/<id>/history        -> { versions: [{ hid, version, savedAt, device, note }] } (note = first 120 chars)
 //   GET    /api/patients/<id>/history/<hid>  -> { hid, version, savedAt, device, data }
 //   PUT with keep: true (restoring an earlier version) also keeps the version it replaces.
-import { json, getSession, deviceName, audit } from '../../../lib/session.js';
+// A patient not saved for 5 days (KEEP_MS) is deleted with its history (lib/session.js purgeOld)
+// and is never served in the meantime.
+import { json, getSession, deviceName, audit, KEEP_MS } from '../../../lib/session.js';
 
 const ID = /^[0-9a-f]{32}$/;
 const MAX_DATA = 1000000;   // characters; a busy patient is ~50 kB
@@ -29,17 +31,18 @@ export async function onRequest({ request, env, params }) {
   if (!s) return json({ error: 'signed out' }, 401);
   const parts = params.path || [];
   const device = deviceName(request);
+  const cutoff = Date.now() - KEEP_MS;
 
   if (!parts.length && method === 'GET') {
     const { results } = await env.DB.prepare(
-      'SELECT id, label, ld, version, created_at, updated_at, updated_device FROM patients WHERE user_id = ? ORDER BY created_at'
-    ).bind(s.userId).all();
+      'SELECT id, label, ld, version, created_at, updated_at, updated_device FROM patients WHERE user_id = ? AND updated_at >= ? ORDER BY created_at'
+    ).bind(s.userId, cutoff).all();
     return json({ patients: results.map(r => ({ id: r.id, label: r.label, ld: r.ld, version: r.version, createdAt: r.created_at, updatedAt: r.updated_at, device: r.updated_device })) });
   }
 
   const id = parts[0] || '';
   if (!ID.test(id) || parts.length > 3 || (parts.length > 1 && parts[1] !== 'history')) return json({ error: 'not found' }, 404);
-  const row = await env.DB.prepare('SELECT id, label, ld, version, data, updated_at, updated_device FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).first();
+  const row = await env.DB.prepare('SELECT id, label, ld, version, data, updated_at, updated_device FROM patients WHERE id = ? AND user_id = ? AND updated_at >= ?').bind(id, s.userId, cutoff).first();
 
   if (parts.length > 1) {   // earlier versions of one of this doctor's patients
     if (method !== 'GET' || !row) return json({ error: 'not found' }, 404);
@@ -68,8 +71,14 @@ export async function onRequest({ request, env, params }) {
     const label = String(body.label || '').slice(0, 100), ld = /^[A-Z]{2}\d{6,10}$/.test(body.ld) ? body.ld : '';
     const now = Date.now();
     if (!row) {
-      // a new id: refuse one that belongs to another doctor rather than reveal or overwrite it
-      if (await env.DB.prepare('SELECT 1 FROM patients WHERE id = ?').bind(id).first()) return json({ error: 'not found' }, 404);
+      // a new id: refuse one that belongs to another doctor rather than reveal or overwrite it.
+      // This doctor's own copy past 5 days (not yet deleted) goes now; this save starts it again.
+      const old = await env.DB.prepare('SELECT user_id FROM patients WHERE id = ?').bind(id).first();
+      if (old && old.user_id !== s.userId) return json({ error: 'not found' }, 404);
+      if (old) {
+        await env.DB.prepare('DELETE FROM patient_history WHERE patient_id = ?').bind(id).run();
+        await env.DB.prepare('DELETE FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).run();
+      }
       await env.DB.prepare('INSERT INTO patients (id, user_id, label, ld, data, version, created_at, updated_at, updated_device) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)')
         .bind(id, s.userId, label, ld, data, now, now, device).run();
       await audit(env, s.userId, 'new patient ' + id, device);

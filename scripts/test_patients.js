@@ -21,7 +21,7 @@ function d1() {
 (async () => {
   const { onRequest } = await import(pathToFileURL(path.join(__dirname, '../functions/api/patients/[[path]].js')).href);
   const S = await import(pathToFileURL(path.join(__dirname, '../lib/session.js')).href);
-  const DB = d1(), env = { DB };
+  const DB = d1(), env = { DB, ALLOWED_EMAILS: 'a@x, b@x' };
   const now = Date.now();
   // two doctors, one session each
   const tokens = {};
@@ -104,5 +104,26 @@ function d1() {
   assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history').get().n, 0, 'history goes with it');
   const events = DB.raw.prepare('SELECT event FROM audit').all().map(e => e.event.replace(/[0-9a-f]{32}/, 'ID'));
   for (const e of ['new patient ID', 'open patient ID', 'delete patient ID']) assert.ok(events.includes(e), 'audit: ' + e);
+
+  // 5 days after the last save a patient is gone: hidden at once, deleted (with its history) by the purge
+  const DAY = 24 * 3600 * 1000, stale = 'e'.repeat(32), fresh = 'f'.repeat(32), t0 = Date.now();
+  const insP = DB.raw.prepare("INSERT INTO patients (id, user_id, label, ld, data, version, created_at, updated_at) VALUES (?, 1, ?, '', ?, 1, ?, ?)");
+  insP.run(stale, 'Old', JSON.stringify({ note: 'old' }), t0 - 9 * DAY, t0 - 5 * DAY - 60000);
+  insP.run(fresh, 'Recent', JSON.stringify({ note: 'new' }), t0 - 9 * DAY, t0 - 4 * DAY);   // made long ago, saved 4 days ago: stays
+  DB.raw.prepare("INSERT INTO patient_history (patient_id, version, data, saved_at) VALUES (?, 1, '{}', ?)").run(stale, t0 - 6 * DAY);
+  let ids = (await J(await call(1))).body.patients.map(p => p.id);
+  assert.ok(!ids.includes(stale) && ids.includes(fresh), 'past 5 days: not listed even before the purge runs');
+  assert.strictEqual((await call(1, '/' + stale)).status, 404, 'nor opened');
+  assert.strictEqual((await call(1, '/' + stale + '/history')).status, 404, 'nor its earlier versions');
+  await S.purgeOld(env, Date.now(), true);
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patients WHERE id = ?').get(stale).n, 0, 'deleted');
+  assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history WHERE patient_id = ?').get(stale).n, 0, 'history too');
+  assert.ok(DB.raw.prepare('SELECT 1 FROM patients WHERE id = ?').get(fresh), 'saved within 5 days: kept');
+  assert.ok(DB.raw.prepare('SELECT event FROM audit').all().some(e => e.event === 'patient ' + stale + ' deleted: 5 days since its last save'), 'audited');
+  // a device still holding a stale patient that saves it again (before the purge) starts it afresh, no error
+  insP.run('9'.repeat(32), 'Offline', '{}', t0 - 9 * DAY, t0 - 6 * DAY);
+  r = await J(await call(1, '/' + '9'.repeat(32), 'PUT', { label: 'Offline', data: snap, base: 1 }));
+  assert.deepStrictEqual(r.body, { version: 1, conflict: false });
+  assert.strictEqual((await J(await call(2, '/' + '9'.repeat(32), 'PUT', { label: 'x', data: snap, base: 0 }))).status, 404, "still never another doctor's");
   console.log('my patients checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

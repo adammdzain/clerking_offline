@@ -2,7 +2,7 @@
    ACCOUNT (phase 1 of "My patients"): optional Google sign-in. ED Doc works exactly the same
    without it. The server (functions/api/auth) keeps the session in an HttpOnly cookie; this file
    only shows the state, starts sign-in/out and runs the shared-PC idle rule:
-   - own device (phone): stays signed in (180 days, renewed on use);
+   - own device (phone): stays signed in (30 days, renewed on use);
    - shared PC: signed out after 30 min without use (here AND on the server) and when Chrome closes.
    localStorage ed_account = { email, name, trusted } (no secret) so the header works offline.
    ======================================================= */
@@ -70,6 +70,7 @@ function openAccountModal() {
 async function acctLoadTracker() {
   const out = document.getElementById('acctTracker'), stop = document.getElementById('acctTrackerStop');
   stop.hidden = true;
+  out.style.color = '';
   let t;
   try { t = await rwApi('pc'); } catch (e) { out.textContent = 'Results tracker: could not check (' + e.message + ').'; return; }
   if (!t || !t.linked) { out.textContent = 'Results tracker: Off.'; return; }
@@ -78,7 +79,12 @@ async function acctLoadTracker() {
     : 'last check ' + (seen.toDateString() === new Date().toDateString() ? '' : seen.toLocaleDateString('en-GB') + ' ') + seen.toTimeString().slice(0, 5);
   // the PC checks every 5 minutes; well over that means its task is not running (PC off, helper removed)
   const late = seen && Date.now() - t.lastSeen > 20 * 60 * 1000 ? ' - not checking now (PC off?)' : '';
-  out.textContent = `Results tracker: On - ${t.pc || 'work PC'}, ${when}${late}.`;
+  // the PC's link ends 30 days after Set up on this PC (functions/api/watch): say when, and warn near the end
+  const ends = t.expiresAt ? new Date(t.expiresAt) : null, soon = ends && t.expiresAt - Date.now() < 3 * 86400000;
+  const until = !ends ? '' : soon ? ` Link ends ${ends.toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it.`
+    : ` Linked until ${ends.toLocaleDateString('en-GB')}.`;
+  out.textContent = `Results tracker: On - ${t.pc || 'work PC'}, ${when}${late}.${until}`;
+  out.style.color = soon ? 'var(--danger, #dc2626)' : '';
   stop.hidden = false;
 }
 
@@ -167,7 +173,7 @@ async function acctAdminReset(username) {
 }
 
 async function acctAdminRemove(username) {
-  if (!confirm(`Remove the ID ${username}? They are signed out and can no longer sign in. Their patients are kept: making the same ID again brings them back.`)) return;
+  if (!confirm(`Remove the ID ${username}? They are signed out and can no longer sign in. Their patients, results tracker and notifications are deleted too. This cannot be undone.`)) return;
   const r = await acctPost('admin/remove', { username });
   if (r.status !== 200) { showToast(r.data.error || 'Could not remove (' + r.status + ').', 6000); return; }
   acctAdminShow('');

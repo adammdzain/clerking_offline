@@ -3814,7 +3814,7 @@
     <!-- My patients (23-my-patients.js): inside the sticky header so the docked note panel starts below it -->
     <div id="mpBar" class="mp-bar" hidden>
       <div id="mpTabs" class="mp-tabs" role="tablist" aria-label="My patients"></div>
-      <button type="button" class="btn-secondary mp-new" id="mpOldBtn" hidden data-on-click="openMpModal" data-args='["old"]' title="Tabs not saved for 30 days: discharge them?"><span></span></button>
+      <button type="button" class="btn-secondary mp-new" id="mpOldBtn" hidden data-on-click="openMpModal" data-args='["old"]' title="Tabs not saved for 4 days: deleted automatically 5 days after the last save"><span></span></button>
       <button type="button" class="btn-secondary mp-new" id="mpHistBtn" hidden data-on-click="openMpModal" data-args='[]' title="Earlier versions of this patient"><span>Versions</span></button>
       <button type="button" class="btn-secondary mp-new" data-on-click="mpNew" data-args='[]'><span>+ New patient</span></button>
       <span id="mpStatus" class="mp-status" aria-live="polite"></span>
@@ -6001,7 +6001,8 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
           </div>
         </div>
         <div class="form-card" id="mpOldBox" hidden>
-          <div class="form-card-title"><span>Not saved for 30 days</span></div>
+          <div class="form-card-title"><span>Deleted soon</span></div>
+          <p style="font-size:12px; margin:0 0 8px;">A patient is deleted from your account 5 days after its last save. Saving again (any change) keeps it 5 more days.</p>
           <div id="mpOldList"></div>
           <button type="button" class="btn-secondary" data-on-click="mpDischargeOld" data-args='[]' style="margin-top:8px;"><span>Discharge all of these</span></button>
         </div>
@@ -6014,7 +6015,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
       <div class="modal-header">
         <div class="modal-title-group">
           <h2>Account</h2>
-          <p>Optional: your patients on every device you sign in to</p>
+          <p>Optional: your patients on every device you sign in to, kept 5 days after their last save</p>
         </div>
         <button type="button" class="modal-close-btn" data-on-click="closeAccountModal" data-args='[]' aria-label="Close">&times;</button>
       </div>
