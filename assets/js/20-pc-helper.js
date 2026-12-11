@@ -1,7 +1,7 @@
 /* =======================================================
    PC HELPER: install page (download the password-protected installer zip, check the
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
-   the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
+   the repo; scripts/build_dist.py packs it into one Setup.vbs inside downloads/eddoc-pc-helper.zip.
    ======================================================= */
 const EHIS_HELPER_VERSION = '2026.12.8.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
@@ -28,8 +28,8 @@ function checkPcHelper() {
   setPcHelperStatus('Checking this PC...', false);
   return ehisRequest('ver', document.getElementById('btnPcHelperCheck'), 'Check this PC', (d) => {
     if (d.version === EHIS_HELPER_VERSION) setPcHelperStatus(`Installed and up to date (version ${d.version}).`, true);
-    else setPcHelperStatus(`Installed, but version ${d.version || '?'} is not the current ${EHIS_HELPER_VERSION}. Download the installer above, extract it and double-click Setup, then Update.`, false);
-  }, () => setPcHelperStatus(`Not installed, or older than version ${EHIS_HELPER_VERSION} (older ones cannot answer). Download the installer above, extract it and double-click Setup.`, false));
+    else setPcHelperStatus(`Installed, but version ${d.version || '?'} is not the current ${EHIS_HELPER_VERSION}. Download the installer above, open the zip and double-click Setup, then Update.`, false);
+  }, () => setPcHelperStatus(`Not installed, or older than version ${EHIS_HELPER_VERSION} (older ones cannot answer). Download the installer above, open the zip and double-click Setup.`, false));
 }
 
 // eHIS menu (header). Nothing comes back to the page for either: the PC helper runs the
