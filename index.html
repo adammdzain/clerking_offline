@@ -1016,7 +1016,9 @@
         left: 50%;
         transform: translate(-50%, 12px);
         right: auto;
-        white-space: nowrap;
+        /* one line when it fits; a long name wraps inside the screen and keeps Undo on it */
+        width: max-content;
+        max-width: calc(100vw - 24px);
       }
 
       .toast.show {
@@ -3051,7 +3053,7 @@
     .mp-tabs { display:flex; gap:6px; overflow-x:auto; flex:1; min-width:0; scrollbar-width:thin; }
     .mp-tab { display:inline-flex; align-items:center; flex:0 0 auto; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
     .mp-tab button { border:0; background:transparent; color:var(--text); font:inherit; font-size:13px; padding:6px 10px; cursor:pointer; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .mp-tab .mp-x { padding:6px 8px 6px 0; color:var(--muted); }
+    .mp-tab .mp-x { padding:6px 10px; color:var(--muted); }
     .mp-tab.mp-cur { border-color:var(--accent); box-shadow:inset 0 -2px 0 var(--accent); }
     .mp-tab.mp-cur button:first-child { font-weight:700; }
     .mp-new { flex:0 0 auto; }
@@ -3093,8 +3095,11 @@
     @media (max-width: 1480px) { .cb-guide { margin-left:var(--board-gutter); margin-right:var(--board-gutter); } }
     @media screen and (min-width: 1181px) { .cb-guide { margin:16px calc(var(--dock-w) + 2 * var(--board-gutter)) 0 var(--board-gutter); max-width:none; } }
     /* Undo in the toast */
-    .toast.has-action { pointer-events:auto; display:flex; align-items:center; gap:4px; }
+    .toast.has-action { display:flex; align-items:center; gap:4px; }
+    .toast.show.has-action { pointer-events:auto; }   /* faded out: clicks go through to the page again */
     .toast-action { margin-left:10px; padding:4px 6px; border:0; background:transparent; color:inherit; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
+    /* the themed button colour (text-2 on the inverted toast) left Undo at 1.5:1 */
+    html[data-theme] body .toast .toast-action, html[data-theme] body .toast .toast-action:hover { color:inherit !important; background:transparent !important; border:0 !important; font-size:inherit !important; font-weight:700 !important; }
     @media (max-width: 600px) { .mp-bar { flex-wrap:wrap; row-gap:4px; } .mp-tabs { flex:1 0 100%; } .mp-status { margin-left:auto; } }
     .mp-status, .mp-empty { font-size:12px; color:var(--muted); white-space:nowrap; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }

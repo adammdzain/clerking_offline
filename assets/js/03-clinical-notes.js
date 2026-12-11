@@ -1407,6 +1407,7 @@ function showToast(msg, duration = 2000, action) {
     btn.className = 'toast-action';
     btn.textContent = action.label;
     btn.addEventListener('click', () => {
+      if (!toast.classList.contains('show')) return;   // faded out = expired (Tab can still reach the hidden button)
       clearTimeout(toastHideTimer);
       toast.classList.remove('show', 'has-action');
       action.run();

@@ -136,9 +136,9 @@ function cbRefresh() {
   const patient = cbPatientLine();
   document.getElementById('cbPatient').textContent = patient;
   const strip = document.getElementById('cbPatientStripText');
-  if (strip) {   // phone: name and hospital ID first, so they survive the narrow screen
+  if (strip) {   // phone: hospital ID first, then name: a long name gets cut, the ID never does
     const v = (id) => (document.getElementById(id)?.value || '').trim();
-    strip.textContent = [v('patientName'), v('patientHospitalID'), v('patientAge'), v('patientGender')].filter(Boolean).join(' · ') || 'No patient entered';
+    strip.textContent = [v('patientHospitalID'), v('patientName'), v('patientAge'), v('patientGender')].filter(Boolean).join(' · ') || 'No patient entered';
     strip.classList.toggle('is-empty', patient === 'No patient entered');
     strip.title = strip.textContent;
   }
