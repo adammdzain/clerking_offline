@@ -173,13 +173,26 @@ function d1() {
   waits.length = 0; await call('state', { method: 'PUT', bearer: t1, body: state, query: '?notify=1' }); await Promise.all(waits);
   assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM push_subs').get().n, 0, 'a device that unsubscribed is dropped');
 
-  // linking another PC unlinks the first; Stop unlinks
+  // linking another PC: the old PC keeps checking until the new PC's first check; a No on the new PC changes nothing
   const t2 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
-  assert.strictEqual((await call('list', { bearer: t1 })).status, 401, 'old PC unlinked');
-  assert.strictEqual((await call('list', { bearer: t2 })).status, 200);
+  assert.strictEqual((await call('list', { bearer: t1 })).status, 200, 'old PC still checking while the new PC asks the doctor');
+  assert.strictEqual((await call('who', { bearer: t2 })).status, 200, 'the new PC can ask whose link it is');
+  assert.strictEqual((await J(await call('pc', { uid: 1 }))).body.pc, 'PC1', 'Account window still shows the PC that is checking');
+  assert.strictEqual((await call('pc', { method: 'DELETE', uid: 1, body: { token: t2 } })).status, 200);
+  assert.strictEqual((await call('list', { bearer: t2 })).status, 401, 'No on the new PC: its link is gone');
+  assert.strictEqual((await call('list', { bearer: t1 })).status, 200, 'No on the new PC: the old PC goes on');
+  const t2b = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
+  await call('who', { bearer: t2b });
+  assert.strictEqual((await call('list', { bearer: t1 })).status, 200, 'who is not a check: the old PC goes on');
+  assert.strictEqual((await call('list', { bearer: t2b })).status, 200, "the new PC's first check");
+  assert.strictEqual((await call('list', { bearer: t1 })).status, 401, 'old PC unlinked by the new PC\'s first check');
   assert.strictEqual((await J(await call('pc', { uid: 1 }))).body.pc, '', 'new PC not named after the old PC\'s check');
+  const t2c = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
+  await call('pc', { method: 'POST', uid: 1 });
+  assert.strictEqual((await call('list', { bearer: t2c })).status, 401, 'Set up again: the earlier unused link goes');
+  assert.strictEqual((await call('list', { bearer: t2b })).status, 200, 'and the PC checking stays');
   assert.strictEqual((await call('pc', { method: 'DELETE', uid: 1 })).status, 200);
-  assert.strictEqual((await call('list', { bearer: t2 })).status, 401);
+  assert.strictEqual((await call('list', { bearer: t2b })).status, 401, 'Stop: every link of the account goes');
   assert.strictEqual((await J(await call('state', { uid: 1 }))).body.linked, false, 'devices see that no PC is checking');
   assert.deepStrictEqual((await J(await call('pc', { uid: 1 }))).body, { linked: false }, 'Account window: Off');
 

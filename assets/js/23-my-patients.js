@@ -7,7 +7,7 @@
    "resume once" path the app update uses, so restoring is the code that already works.
    Autosave: every few seconds when something changed. Two devices editing one patient:
    the newest save wins, the replaced version is kept on the server (patient_history).
-   localStorage ed_mp = { id, base, sent } for the tab open on this device.
+   localStorage ed_mp = { id, base, sent, at } for the tab open on this device (at = the account's last save).
    ======================================================= */
 const MP_KEY = 'ed_mp';
 const MP_PUSH_MS = 4000, MP_POLL_MS = 60000;
@@ -165,9 +165,13 @@ async function mpRefresh() {
   const st = mpState();
   const cur = st.id && mpList.find(x => x.id === st.id);
   if (st.id && !cur && !mpBusy) {
-    showToast('This patient was discharged on another device.', 6000);
+    // saved in the last 5 days = another device discharged it; else the server's 5-day deletion (KEEP_MS)
+    const recent = st.at && Date.now() - st.at < MP_KEEP_DAYS * 86400000;
+    showToast(recent ? 'This patient was discharged on another device.'
+      : `This patient is no longer on your account: deleted ${MP_KEEP_DAYS} days after its last save, or discharged on another device.`, 8000);
     mpClearLocal(); mpReload(false); return;
   }
+  if (cur && cur.updatedAt !== st.at) mpSetState({ ...st, at: cur.updatedAt });   // the account's last save, for the message above
   if (cur && cur.version > (st.base || 0) && !mpBusy && !window.edDocRestorePending) {
     const unchanged = mpText(mpSnapshot()) === st.sent;
     if (unchanged) { mpOpen(cur.id, true, 'Updated with changes from ' + cur.device + '.'); return; }

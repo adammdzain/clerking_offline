@@ -1,8 +1,8 @@
 // Results tracker on the doctor's account.
 // Doctor's devices (session cookie):
 //   POST   /api/watch/pc     -> { token }  link a work PC (the page hands the token to the PC helper);
-//                                          one PC per doctor: linking another unlinks the old one
-//   DELETE /api/watch/pc                   unlink
+//                                          one PC per doctor: the new PC's first check unlinks the old one
+//   DELETE /api/watch/pc [{ token }]       unlink every PC (Stop), or only that unused link (its PC said No)
 //   GET    /api/watch/state  -> the PC's latest check (+ linked, lastSeen) or 404
 //   GET    /api/watch/pc     -> { linked, pc, lastSeen, linkedAt, expiresAt }  tracker status for the Account window
 //   POST|DELETE /api/watch/sub { endpoint } notifications for this device
@@ -23,22 +23,28 @@ const LINK_MAX_MS = 30 * 24 * 3600 * 1000, LINK_IDLE_MS = 7 * 24 * 3600 * 1000;
 const linkEnds = (w) => w.created_at + LINK_MAX_MS;
 const linkOver = (w, now) => now > linkEnds(w) || now - Math.max(w.last_seen || 0, w.created_at) > LINK_IDLE_MS;
 
-// The account's linked PC, or null; an ended link is removed here.
+// The account's linked PC, or null; ended links are removed here. A link no PC has used yet (Set up on
+// this PC pressed, the PC still asking the doctor) waits behind the PC that is checking.
 async function linkedPc(env, userId, now) {
-  const w = await env.DB.prepare('SELECT created_at, last_seen FROM watchers WHERE user_id = ?').bind(userId).first();
-  if (!w || !linkOver(w, now)) return w;
-  await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(userId).run();
-  await audit(env, userId, 'results tracker: PC link ended', 'server');
-  return null;
+  const { results } = await env.DB.prepare('SELECT token_hash, created_at, last_seen FROM watchers WHERE user_id = ? ORDER BY last_seen DESC, created_at DESC').bind(userId).all();
+  for (const w of results.filter(w => linkOver(w, now))) {
+    await env.DB.prepare('DELETE FROM watchers WHERE token_hash = ?').bind(w.token_hash).run();
+    await audit(env, userId, 'results tracker: PC link ended', 'server');
+  }
+  return results.find(w => !linkOver(w, now)) || null;
 }
 
-async function watcher(request, env, now) {
+async function watcher(request, env, now, route) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
   const hash = await sha256(m[1]);
-  const row = await env.DB.prepare('SELECT user_id FROM watchers WHERE token_hash = ?').bind(hash).first();
-  if (!row || !await linkedPc(env, row.user_id, now)) return null;
-  await env.DB.prepare('UPDATE watchers SET last_seen = ? WHERE token_hash = ?').bind(now, hash).run();
+  const row = await env.DB.prepare('SELECT user_id, created_at, last_seen FROM watchers WHERE token_hash = ?').bind(hash).first();
+  if (!row || linkOver(row, now)) return null;
+  if (route !== 'who') {   // who = the helper asking the doctor before it keeps the link: not a check
+    await env.DB.prepare('UPDATE watchers SET last_seen = ? WHERE token_hash = ?').bind(now, hash).run();
+    // this PC's first check: the account's previous PC stops (one PC per doctor)
+    if (!row.last_seen) await env.DB.prepare('DELETE FROM watchers WHERE user_id = ? AND token_hash != ?').bind(row.user_id, hash).run();
+  }
   await purgeOld(env, now);
   return row.user_id;
 }
@@ -54,7 +60,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
 
   // ---- the work PC ----
   if (route === 'list' || route === 'who' || (route === 'state' && method === 'PUT')) {
-    const userId = await watcher(request, env, now);
+    const userId = await watcher(request, env, now, route);
     if (!userId) return json({ error: 'this PC is not linked (Set up on this PC again)' }, 401);
     if (route === 'who' && method === 'GET') {
       const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(userId).first();
@@ -85,7 +91,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
 
   if (route === 'pc' && method === 'POST') {
     const token = randomToken();
-    await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(s.userId).run();
+    // a PC that is checking keeps its link until this one's first check (the helper asks first: No changes nothing)
+    await env.DB.prepare('DELETE FROM watchers WHERE user_id = ? AND last_seen = 0').bind(s.userId).run();   // an earlier link no PC used
     await env.DB.prepare('INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, ?, ?)').bind(await sha256(token), s.userId, Date.now()).run();
     await audit(env, s.userId, 'results tracker: PC linked', deviceName(request));
     return json({ token });
@@ -98,6 +105,13 @@ export async function onRequest({ request, env, params, waitUntil }) {
     return json({ linked: true, pc: st && st.at > w.created_at ? st.pc || '' : '', lastSeen: w.last_seen || 0, linkedAt: w.created_at, expiresAt: linkEnds(w) });
   }
   if (route === 'pc' && method === 'DELETE') {
+    let token = '';
+    try { token = String((await request.json()).token || ''); } catch (e) { /* no body: Stop */ }
+    if (token) {   // the new link only: its PC said No, so the PC checking now goes on
+      await env.DB.prepare('DELETE FROM watchers WHERE user_id = ? AND token_hash = ?').bind(s.userId, await sha256(token)).run();
+      await audit(env, s.userId, 'results tracker: PC link refused', deviceName(request));
+      return json({ ok: true });
+    }
     await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(s.userId).run();
     await audit(env, s.userId, 'results tracker: PC unlinked', deviceName(request));
     return json({ ok: true });

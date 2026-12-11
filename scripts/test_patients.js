@@ -1,6 +1,6 @@
 // self-check: My patients API (functions/api/patients/[[path]].js) on node:sqlite with the
 // D1 migrations applied. node scripts/test_patients.js
-const assert = require('assert'), fs = require('fs'), path = require('path');
+const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const { DatabaseSync } = require('node:sqlite');
 const { pathToFileURL } = require('url');
 
@@ -125,5 +125,24 @@ function d1() {
   r = await J(await call(1, '/' + '9'.repeat(32), 'PUT', { label: 'Offline', data: snap, base: 1 }));
   assert.deepStrictEqual(r.body, { version: 1, conflict: false });
   assert.strictEqual((await J(await call(2, '/' + '9'.repeat(32), 'PUT', { label: 'x', data: snap, base: 0 }))).status, 404, "still never another doctor's");
+
+  // page side: the open patient gone from the account = discharged on another device when the account
+  // saved it in the last 5 days, else the 5-day deletion (23-my-patients.js mpRefresh)
+  const toasts = [], store = {}, served = { patients: [] };
+  const c = { JSON, Date, toasts, served, acctGet: () => ({}), showToast: (m) => toasts.push(m),
+    localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8') +
+    ';mpApi=async()=>served;mpReload=()=>{};mpRender=()=>{};this.refresh=mpRefresh;', c);
+  store.ed_mp = JSON.stringify({ id, base: 3, sent: 'x' });
+  served.patients = [{ id, version: 3, updatedAt: Date.now() - DAY, device: 'PC' }];
+  await c.refresh();
+  served.patients = [];
+  await c.refresh();
+  assert.deepStrictEqual(toasts.splice(0), ['This patient was discharged on another device.'], 'saved yesterday: a discharge');
+  assert.strictEqual(store.ed_mp, undefined, "this device's copy goes");
+  store.ed_mp = JSON.stringify({ id, base: 3, sent: 'x', at: Date.now() - 6 * DAY });
+  await c.refresh();
+  assert.match(toasts.splice(0)[0], /deleted 5 days after its last save/, 'last saved 6 days ago: the 5-day deletion');
   console.log('my patients checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

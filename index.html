@@ -3059,7 +3059,7 @@
     .mp-new { flex:0 0 auto; }
     .mp-ver { display:flex; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:13px; }
     .mp-ver-note { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    #mpOldBtn { color:var(--danger, #dc2626); }
+    #mpOldBtn { color:var(--danger, #dc2626) !important; }   /* !important: the themed .btn-secondary colour hid it */
     /* One colour per My patients tab, also on the patient line, so the open patient is recognised at a glance */
     .mp-dot { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
     .mp-dot[hidden] { display:none; }
@@ -3070,16 +3070,18 @@
     .rw-chip { flex:none; margin-left:auto; border:1px solid var(--border); border-radius:999px; background:var(--panel-2, transparent); color:var(--text-2, var(--text));
       font:inherit; font-size:12px; line-height:16px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
     .rw-chip[hidden] { display:none; }
-    .rw-chip.is-warn { color:#b45309; border-color:#f59e0b; }
-    html[data-theme="dark"] .rw-chip.is-warn, html:not([data-theme]) .rw-chip.is-warn { color:#fbbf24; }
-    .rw-chip.is-alert { color:#fff; background:var(--danger, #dc2626); border-color:var(--danger, #dc2626); font-weight:600; }
+    /* "html[data-theme] body" + !important: the themed button rule (~2459) otherwise greys every level out */
+    .rw-chip.is-warn, html[data-theme] body .rw-chip.is-warn { color:#b45309 !important; border-color:#f59e0b !important; }
+    html[data-theme="dark"] body .rw-chip.is-warn, html:not([data-theme]) .rw-chip.is-warn { color:#fbbf24 !important; }
+    .rw-chip.is-alert, html[data-theme] body .rw-chip.is-alert { color:#fff !important; background:#dc2626 !important; border-color:#dc2626 !important; font-weight:600 !important; }   /* the badge's red: the dark theme's --danger is too light behind white (2.9:1) */
     .cb-patient-strip { display:none; }
     @media (max-width: 768px) {
       #cbPatient, .cb-patient { display:none; }
       .mp-bar .rw-chip { display:none; }
-      .cb-patient-strip { display:flex; align-items:center; gap:4px; position:sticky; top:0; z-index:39; padding:7px var(--board-gutter, 12px);
+      /* a status too long to share the line goes under the patient instead of being cut */
+      .cb-patient-strip { display:flex; flex-wrap:wrap; align-items:center; gap:4px; position:sticky; top:0; z-index:39; padding:7px var(--board-gutter, 12px);
         background:var(--panel); border-bottom:1px solid var(--border); font-size:14px; font-weight:600; min-height:36px; }
-      #cbPatientStripText { flex:1 1 auto; min-width:50%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      #cbPatientStripText { flex:1 1 0; min-width:50%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }   /* takes what the status leaves */
       .cb-patient-strip .rw-chip { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:3px 8px; }
       #cbPatientStripText.is-empty { color:var(--muted); font-weight:500; }
     }

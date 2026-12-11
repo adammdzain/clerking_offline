@@ -212,15 +212,15 @@ function closeResultsWatchModal() {
   closeModalA11y(modal);
 }
 
-// On a work PC: the server makes a token for this account; the PC helper keeps it (DPAPI)
-// and starts the 5-minute task. Linking another PC unlinks the previous one.
+// On a work PC: the server makes a token for this account; the PC helper asks the doctor, keeps it (DPAPI)
+// and starts the 5-minute task. The account's previous PC keeps checking until this PC's first check.
 async function rwSetUpPc(btn) {
   let token;
   try { token = (await rwApi('pc', 'POST')).token; }
   catch (err) { showToast('Could not set up: ' + err.message, 6000); return; }
   return ehisRequest('watch', btn, 'Set up on this PC', (d) => {
-    // the helper asks on the PC first; a No (or any failure) leaves the new link unused, so drop it
-    if (!d.ok) rwApi('pc', 'DELETE').catch(() => {});
+    // No on the PC (or any failure): drop only the new, unused link; a PC already checking goes on
+    if (!d.ok) rwApi('pc', 'DELETE', { token }).catch(() => {});
     showToast(d.ok ? `Tracker running on ${d.pc}.` + (d.ehisLogin ? '' : ' No eHIS login is saved on this PC: open eHIS > PC helper > Setup first.') : 'Setup failed: ' + (d.error || '?'), 8000);
     setTimeout(rwRefresh, 20000);
   }, null, '/' + token);
