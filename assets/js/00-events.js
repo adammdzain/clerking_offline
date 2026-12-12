@@ -43,7 +43,7 @@
     'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle',
     'openAccountModal', 'closeAccountModal', 'acctSignIn', 'acctSignOut', 'acctSignOutAll', 'acctStopTracker',
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
-    'mpOpen', 'mpNew', 'mpDelete', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
+    'mpOpen', 'mpNew', 'mpDelete', 'mpKeep', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
     'cbGuideGo', 'cbGuideHide',
     // schema_editor.html and schema-editor.js

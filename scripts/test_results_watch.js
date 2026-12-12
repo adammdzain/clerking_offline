@@ -23,12 +23,12 @@ function d1() {
   // ---- page/service-worker logic (loaded the way sw.js imports it: no document) ----
   const ctx = { JSON, Set, Date, atob, btoa, Uint8Array };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') + ';this.api={rwNewEvents,rwFlag,rwNotifyText};', ctx);
-  const { rwNewEvents, rwFlag, rwNotifyText } = ctx.api;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') + ';this.api={rwNewEvents,rwFlag,rwNotifyText,rwNameCheck};', ctx);
+  const { rwNewEvents, rwFlag, rwNotifyText, rwNameCheck } = ctx.api;
   const rp = ['2026-12-03 18:31', 'RP', [['Na+', '128 mmol/l (135~145) Abnormal'], ['K+', '4.1 mmol/l (3.5~5.1)'], ['Urea', '9.9 mmol/l (2.8~7.2) Abnormal']]];
   const lft = ['2026-12-03 17:55', 'LFT', [['ALT', '88 IU/L Abnormal'], ['Albumin', '38 g/l (35~50)']]];
   const state = { at: '2026-12-03T19:40:00+08:00', pc: 'PC1', err: '', new: [['LD00000001', '2026-12-03 18:31', 'RP']],
-    items: { LD00000001: { label: 'Ahmad bin Ali', ev: [rp, lft] }, LD00000002: { label: '', ev: [] } } };
+    items: { LD00000001: { label: 'Ahmad bin Ali', name: 'AHMAD BIN ALI', ev: [rp, lft] }, LD00000002: { label: '', name: 'ABU BIN BAKAR', ev: [] } } };
 
   let fresh = rwNewEvents(state, {});
   assert.strictEqual(fresh.LD00000001.length, 2, 'first sight = everything new');
@@ -49,23 +49,39 @@ function d1() {
   assert.strictEqual(rwFlag('0.98 mmol/L (critical low) Abnormal'), '↓↓');
   assert.strictEqual(rwFlag('7.1 mmol/L (critical high) Abnormal'), '↑↑');
   assert.strictEqual(rwFlag('98.1 %'), '');
-  const gas = { new: [['LD00000003', '2026-12-04 18:40', 'VBG']], items: { LD00000003: { label: 'Siti Aminah', ev: [['2026-12-04 18:40', 'VBG',
+  const gas = { new: [['LD00000003', '2026-12-04 18:40', 'VBG']], items: { LD00000003: { label: 'Siti Aminah', name: 'SITI AMINAH BINTI YUSOF', ev: [['2026-12-04 18:40', 'VBG',
     [['GEMweb patient', 'LD00000003 SITI AMINAH'], ['pH', '7.21 (low) Abnormal'], ['pCO2', '52 mmHg (high) Abnormal'], ['Lactate', '1.2 mmol/L']]]] } } };
   assert.strictEqual(rwNotifyText(gas).body, 'Siti: VBG - 2 abnormal', 'gases count in the notification');
 
   let n = rwNotifyText(state);
   assert.strictEqual(n.title, 'New results'); assert.strictEqual(n.body, 'Ahmad: RP - 2 abnormal'); assert.strictEqual(n.ld, 'LD00000001');
   n = rwNotifyText({ new: [['LD00000001', '2026-12-03 17:55', 'LFT'], ['LD00000002', '2026-12-03 18:00', 'FBC']],
-    items: { LD00000001: state.items.LD00000001, LD00000002: { label: '', ev: [['2026-12-03 18:00', 'FBC', [['Hb', '13 g/dl (12~16)']]]] } } });
-  assert.strictEqual(n.title, 'New results for 2 patients'); assert.strictEqual(n.body, 'Ahmad: LFT - 1 abnormal\nPatient …0002: FBC'); assert.strictEqual(n.ld, '');
+    items: { LD00000001: state.items.LD00000001, LD00000002: { label: 'Abu', name: 'ABU BIN BAKAR', ev: [['2026-12-03 18:00', 'FBC', [['Hb', '13 g/dl (12~16)']]]] } } });
+  assert.strictEqual(n.title, 'New results for 2 patients'); assert.strictEqual(n.body, 'Ahmad: LFT - 1 abnormal\nAbu: FBC'); assert.strictEqual(n.ld, '');
   assert.ok(!/bin Ali|\d+ (mmol|IU|g)|LD0/.test(n.body), 'lock screen: first name only, no values, no full ID');
   assert.strictEqual(rwNotifyText({ new: [], items: {} }), null);
+
+  // a hand-typed RN can be another patient's: results show only when the typed name is in eHIS's name for it
+  const nc = (label, name) => rwNameCheck(name === undefined ? {} : { name }, label);
+  assert.strictEqual(nc('Siti Aminah', 'SITI AMINAH BINTI YUSOF'), '', 'part of the name, any case');
+  assert.strictEqual(nc('Mohd Faiz bin Ali', 'MUHAMMAD FAIZ BIN ALI'), '', 'MOHD = MUHAMMAD, BIN ignored');
+  assert.strictEqual(nc('Raju a/l Muthu', 'RAJU A/L MUTHUSAMY'), "eHIS has RAJU A/L MUTHUSAMY for this RN - check the RN", 'every typed word must be there');
+  assert.strictEqual(nc('Raju A/L Muthusamy', 'RAJU A/L MUTHUSAMY'), '');
+  assert.strictEqual(nc("Nur'Ain", "NUR'AIN BINTI OMAR"), '', 'punctuation');
+  assert.match(nc('Siti Aminah', 'NORAZLINA BINTI HASSAN'), /^eHIS has NORAZLINA BINTI HASSAN/, 'another patient');
+  assert.match(nc('LD00123456', 'ALI BIN ABU'), /type the patient's full name/, 'no name typed (the tab shows its RN)');
+  assert.match(nc('Muhammad', 'MUHAMMAD ALI'), /type the patient's full name/, 'a common name alone proves little');
+  assert.match(nc('Ali', ''), /could not read the name/, 'eHIS name not read: hidden');
+  assert.match(nc('Ali'), /PC helper is too old/, 'a helper that sends no name: hidden');
+  const wrong = { new: [['LD00000004', '2026-12-03 18:31', 'RP']], items: { LD00000004: { label: 'Siti Aminah', name: 'NORAZLINA BINTI HASSAN', ev: [rp] } } };
+  assert.strictEqual(rwNotifyText(wrong).body, 'Siti: check the RN', 'mismatch: no panels or counts on the lock screen');
+  assert.strictEqual(rwNotifyText({ ...wrong, items: { LD00000004: { label: 'LD00000004', name: 'X', ev: [rp] } } }).body, 'Patient …0004: check the RN', 'no name: never the full RN');
 
   // main-screen chip: hidden until something is tracked; a stopped tracker is never shown as fine
   const chipCtx = { JSON, Set, Date, atob, btoa, Uint8Array, acctGet: () => ({ email: 'a@x' }) };
   vm.createContext(chipCtx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') + ';this.api={rwChipInfo,set:s=>{rwState=s;}};', chipCtx);
-  const chip = (st, tracked, fresh, t = Date.parse('2026-12-03T19:45:00+08:00')) => { chipCtx.api.set(st); return JSON.parse(JSON.stringify(chipCtx.api.rwChipInfo(tracked, fresh, t))); };
+  const chip = (st, tracked, fresh, t = Date.parse('2026-12-03T19:45:00+08:00'), bad = 0) => { chipCtx.api.set(st); return JSON.parse(JSON.stringify(chipCtx.api.rwChipInfo(tracked, fresh, t, bad))); };
   assert.strictEqual(chip(null, 0, 0), null, 'nothing tracked, no PC: no chip');
   assert.deepStrictEqual(chip(null, 2, 0), { text: 'Results tracker off', level: 'warn' });
   assert.strictEqual(chip({ ...state, linked: true }, 2, 1).level, 'alert');
@@ -73,6 +89,7 @@ function d1() {
   assert.deepStrictEqual(chip({ ...state, linked: true }, 2, 0, Date.parse('2026-12-03T20:10:00+08:00')), { text: 'Results: PC stopped checking', level: 'alert' });
   assert.strictEqual(chip({ ...state, linked: true, err: 'eHIS login failed' }, 2, 0).level, 'alert');
   assert.strictEqual(chip({ ...state, linked: false }, 2, 0).text, 'Results tracker off');
+  assert.deepStrictEqual(chip({ ...state, linked: true }, 2, 1, undefined, 1), { text: 'Results: check 1 RN', level: 'alert' }, 'hidden results: red chip, before new results');
 
   // ---- server ----
   const { onRequest } = await import(pathToFileURL(path.join(__dirname, '../functions/api/watch/[[path]].js')).href);
@@ -131,11 +148,11 @@ function d1() {
   // two devices, client side: Seen on the PC, then the phone's refresh shows nothing new
   const device = () => {
     const store = {}, posts = [];
-    const c = { JSON, Set, Date, atob, btoa, Uint8Array, Promise, posts, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } } };
+    const c = { JSON, Set, Date, atob, btoa, Uint8Array, Promise, posts, mpList: [], localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } } };
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/21-results-watch.js'), 'utf8') +
       ';rwRender=()=>{};rwApi=async(p,m,b)=>{posts.push(b);};this.api={rwNewEvents,rwSeen,rwMergeSeen,rwSendSeen,setState:s=>{rwState=s;},markSeen:ld=>rwMarkSeen(ld)};', c);
-    return { ...c.api, posts };
+    return { ...c.api, posts, ctx: c };
   };
   const pc = device(), phone = device();
   const st = JSON.parse(JSON.stringify(state));
@@ -154,6 +171,16 @@ function d1() {
   off.markSeen('LD00000001'); await new Promise(r => setImmediate(r)); off.posts.length = 0;
   off.rwSendSeen(off.rwMergeSeen({}), {});
   assert.strictEqual(off.posts.length, 1, 'unsent Seen goes with the next refresh');
+
+  // Mark all seen skips a patient whose results are hidden: they show as new once the name is put right
+  const doc = device(), two = JSON.parse(JSON.stringify(state));
+  two.items.LD00000002 = { label: '', name: 'ABU BIN BAKAR', ev: [lft] };
+  doc.ctx.mpList = [{ ld: 'LD00000001', label: 'Ahmad bin Ali' }, { ld: 'LD00000002', label: 'Siti' }];
+  doc.setState({ ...two, seen: {} });
+  doc.markSeen();
+  assert.deepStrictEqual(Object.keys(doc.rwNewEvents(two, doc.rwSeen())), ['LD00000002'], 'hidden results stay unseen');
+  doc.ctx.mpList[1].label = 'Abu';
+  assert.ok(doc.rwNewEvents(two, doc.rwSeen()).LD00000002, 'name fixed: they are new');
 
   // push: subscribe, then a check with notify=1 posts an EMPTY push to each endpoint
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://evil.example/x' } })).status, 400, 'push services only');

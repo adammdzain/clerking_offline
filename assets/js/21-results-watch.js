@@ -44,8 +44,29 @@ function rwFlag(value) {
   return '!';
 }
 const rwAbnormal = (events) => events.reduce((n, e) => n + (e[2] || []).filter(t => rwFlag(t[1])).length, 0);
-// lock screen: first name only (labels are the patient's full name from My patients)
-const rwWho = (ld, label) => String(label || '').trim().split(/\s+/)[0] || 'Patient …' + String(ld).slice(-4);
+// lock screen: first name only (labels are the patient's full name from My patients; a tab without a name is labelled with its RN)
+const rwWho = (ld, label) => { const w = String(label || '').trim().split(/\s+/)[0]; return w && !/\d/.test(w) ? w : 'Patient …' + String(ld).slice(-4); };
+
+// The RN is typed by hand, so it can be another patient's. The PC reads eHIS's name for the RN (item.name)
+// and results show only when every word of the name typed in ED Doc is in it.
+// Returns '' when they match, else why the results are hidden.
+const RW_SAME = /^(MOHD|MOHAMAD|MOHAMMAD|MOHAMED|MOHAMMED|MUHAMAD|MUHAMMAD|MUHAMED|MUHAMMED|MD|MHD)$/;
+const RW_SKIP = /^(BIN|BINTI|BINTE|BT|BTE|BN|AL|AP|[A-Z])$/;   // A/L, A/P, initials
+const RW_COMMON = /^(MUHAMMAD|NUR|NURUL|NOR|NOOR|SITI|ABDUL|ABD|AHMAD)$/;   // alone they prove little
+const rwNameWords = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().split(' ')
+  .filter(w => w && !RW_SKIP.test(w) && !/\d/.test(w)).map(w => RW_SAME.test(w) ? 'MUHAMMAD' : w);
+function rwNameCheck(item, label) {
+  if (!('name' in item)) return 'the PC helper is too old to check the name (update it: eHIS > PC helper)';
+  if (!item.name) return 'could not read the name for this RN from eHIS';
+  const typed = rwNameWords(label), ehis = new Set(rwNameWords(item.name));
+  if (!typed.some(w => !RW_COMMON.test(w))) return "type the patient's full name in Patient Demographic, so the RN can be checked";
+  return typed.every(w => ehis.has(w)) ? '' : `eHIS has ${item.name} for this RN - check the RN`;
+}
+// Why a tracked patient's results are hidden ('' = shown), against the tab's name as typed now.
+function rwBad(ld) {
+  const item = rwState && rwState.items && rwState.items[ld], tab = (typeof mpList !== 'undefined' ? mpList : []).find(p => p.ld === ld);
+  return item && !item.err ? rwNameCheck(item, tab ? tab.label : item.label) : '';
+}
 
 // Notification text from the PC's "new" list (sw.js). Panels + abnormal count, no values.
 function rwNotifyText(state) {
@@ -55,6 +76,8 @@ function rwNotifyText(state) {
   if (!lds.length) return null;
   const lines = lds.map(ld => {
     const item = (state.items && state.items[ld]) || {};
+    // results that may be another patient's: no panels or counts, only the warning
+    if (rwNameCheck(item, item.label)) return rwWho(ld, item.label) + ': check the RN';
     const evs = (item.ev || []).filter(e => byLd[ld].includes(e[0] + '|' + e[1]));
     const abn = rwAbnormal(evs);
     return rwWho(ld, item.label) + ': ' + [...new Set(evs.map(e => e[1]))].join(', ') + (abn ? ` - ${abn} abnormal` : '');
@@ -79,7 +102,8 @@ function rwSeen() { try { return JSON.parse(localStorage.getItem(RW_SEEN)) || {}
 function rwMarkSeen(ld) {
   const seen = {}, old = rwSeen();
   const items = (rwState && rwState.items) || {};
-  for (const id of Object.keys(items)) seen[id] = (!ld || id === ld) ? (items[id].ev || []).map(rwEvKey) : (old[id] || []);
+  // hidden results (name does not match) stay unseen, so they show as new once the name or RN is put right
+  for (const id of Object.keys(items)) seen[id] = (!ld || id === ld) && !rwBad(id) ? (items[id].ev || []).map(rwEvKey) : (old[id] || []);
   localStorage.setItem(RW_SEEN, JSON.stringify(seen));   // patients no longer tracked are forgotten
   rwRender();
   rwSendSeen(seen, rwState && rwState.seen, ld);
@@ -138,13 +162,13 @@ function rwSetStatus(text) {
 function rwRender() {
   const fresh = rwNewEvents(rwState, rwSeen());
   // the tracked list = My patients' tabs with an eHIS ID (23-my-patients.js); the PC's check fills in results
-  const tracked = (typeof mpList !== 'undefined' ? mpList : []).filter(p => p.ld).map(p => ({ ld: p.ld, label: p.label }));
-  const count = tracked.filter(i => fresh[i.ld]).length;
+  const tracked = (typeof mpList !== 'undefined' ? mpList : []).filter(p => p.ld).map(p => ({ ld: p.ld, label: p.label, bad: rwBad(p.ld) }));
+  const count = tracked.filter(i => fresh[i.ld] && !i.bad).length;
   for (const id of ['rwBadge', 'rwMenuBadge']) {
     const b = document.getElementById(id);
     if (b) { b.textContent = count; b.hidden = !count; }
   }
-  rwRenderChip(tracked.length, count);
+  rwRenderChip(tracked.length, count, tracked.filter(i => i.bad).length);
   const modal = document.getElementById('resultsWatchModal');
   if (!modal || !modal.classList.contains('active')) return;
   const signedIn = rwSignedIn();
@@ -168,6 +192,8 @@ function rwRender() {
   }
   const rows = tracked.map(i => {
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
+    if (i.bad) return `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row"><div style="flex:1; min-width:0;"><div><b>${rwEsc(i.label || '')}</b> ${rwEsc(i.ld)}</div>
+      <div style="font-size:13px; color:var(--danger, #dc2626);"><b>Results hidden:</b> ${rwEsc(i.bad)}</div></div></div></div>`;
     const ev = ((item && item.ev) || []).slice().sort((a, b) => b[0].localeCompare(a[0]));   // newest first
     const news = fresh[i.ld] || [];
     const isNew = new Set(news.map(rwEvKey));
@@ -234,10 +260,11 @@ function rwStopPc(btn) {
 
 // The tracker's state on the main screen (My patients bar; the patient strip on a phone), so a stopped
 // tracker is noticed without opening the window. Hidden until the account tracks someone or links a PC.
-function rwChipInfo(trackedCount, newCount, now = Date.now()) {
+function rwChipInfo(trackedCount, newCount, now = Date.now(), badCount = 0) {
   if (!rwSignedIn()) return null;
   const s = rwState;
   if (!trackedCount && !(s && s.linked)) return null;
+  if (badCount) return { text: badCount === 1 ? 'Results: check 1 RN' : `Results: check ${badCount} RNs`, level: 'alert' };   // results hidden
   if (newCount) return { text: newCount === 1 ? '1 patient: new results' : `${newCount} patients: new results`, level: 'alert' };
   if (!s || !s.linked) return { text: 'Results tracker off', level: 'warn' };
   if (!s.at) return { text: 'Results: waiting for the first check', level: 'warn' };
@@ -247,9 +274,9 @@ function rwChipInfo(trackedCount, newCount, now = Date.now()) {
   return { text: 'Results: ' + rwAgo(s.at, now), level: 'ok' };   // time of the PC's last check
 }
 
-function rwRenderChip(trackedCount, newCount) {
+function rwRenderChip(trackedCount, newCount, badCount) {
   if (typeof document === 'undefined') return;
-  const info = rwChipInfo(trackedCount, newCount);
+  const info = rwChipInfo(trackedCount, newCount, Date.now(), badCount);
   document.querySelectorAll('[data-rw-chip]').forEach(chip => {
     chip.hidden = !info;
     if (!info) return;
