@@ -59,6 +59,9 @@ const CORE_ASSETS = [
   './assets/per_ss_bt105.pdf',
   './assets/per_fisioterapi.pdf',
   './assets/serial_chart.pdf',
+  './assets/thumb-serial.webp',
+  './assets/thumb-pat301.webp',
+  './assets/thumb-ra301.webp',
   './assets/ed-forms/nnj-clerking.pdf',
 ];
 

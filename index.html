@@ -3085,17 +3085,14 @@
       .cb-patient-strip .rw-chip { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; padding:3px 8px; }
       #cbPatientStripText.is-empty { color:var(--muted); font-weight:500; }
     }
-    /* Getting-started card on an empty board */
-    .cb-guide { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; justify-content:space-between; max-width:1480px; margin:16px auto 0;
-      padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius-lg, 12px); background:var(--panel); font-size:14px; line-height:20px; }
-    .cb-guide[hidden] { display:none; }
-    .cb-guide-text { flex:1 1 420px; min-width:0; }
-    .cb-guide ol { margin:6px 0 6px 20px; padding:0; }
-    .cb-guide p { margin:0; font-size:13px; color:var(--muted); }
-    .cb-guide-actions { display:flex; flex-wrap:wrap; gap:8px; }
-    .cb-guide-hide { color:var(--muted); }
-    @media (max-width: 1480px) { .cb-guide { margin-left:var(--board-gutter); margin-right:var(--board-gutter); } }
-    @media screen and (min-width: 1181px) { .cb-guide { margin:16px calc(var(--dock-w) + 2 * var(--board-gutter)) 0 var(--board-gutter); max-width:none; } }
+    /* Quick forms row: form pictures, one click each */
+    .qa-row { display:flex; gap:8px; max-width:1480px; margin:12px auto 0; }
+    html[data-theme] body button.qa-tile { display:flex; flex-direction:column; align-items:stretch; gap:4px; flex:0 1 160px; min-width:0; padding:5px; }
+    .qa-tile img { display:block; width:100%; height:auto; aspect-ratio:5/2; border-radius:4px; border:1px solid var(--border); background:#fff; }
+    .qa-tile span { text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    html[data-theme="dark"] body .qa-tile img, html:not([data-theme]) .qa-tile img { filter:brightness(.85); }
+    @media (max-width: 1480px) { .qa-row { margin-left:var(--board-gutter); margin-right:var(--board-gutter); } }
+    @media screen and (min-width: 1181px) { .qa-row { margin:12px calc(var(--dock-w) + 2 * var(--board-gutter)) 0 var(--board-gutter); max-width:none; } }
     /* Undo in the toast */
     .toast.has-action { display:flex; align-items:center; gap:4px; }
     .toast.show.has-action { pointer-events:auto; }   /* faded out: clicks go through to the page again */
@@ -3875,23 +3872,12 @@
     <button type="button" class="rw-chip" data-rw-chip hidden data-on-click="openResultsWatchModal" data-args='[]'></button>
   </div>
 
-  <!-- Empty board: the first steps and where things are (16-case-board.js shows it only while nothing is entered) -->
-  <section id="cbGuide" class="cb-guide" hidden aria-label="Getting started">
-    <div class="cb-guide-text">
-      <b>Start a patient</b>
-      <ol>
-        <li>Fill <b>Patient Demographic</b><span class="cb-guide-win">, or press <b>Get from eHIS</b> on a work PC</span></li>
-        <li>Open a card, tap the findings, press <b>Insert</b></li>
-        <li><b>Copy Notes</b> and paste them into eHIS</li>
-      </ol>
-      <p>In the header: <b>Forms</b> (PAT 301, RA301, referral letter, Serial Chart), <b>eHIS</b> (order bloods, Results tracker) and <b>Sign in</b> to open your patients on your phone too.</p>
-    </div>
-    <div class="cb-guide-actions">
-      <button type="button" class="btn-bt105" data-on-click="cbGuideGo" data-args='["demographic"]'><span>Patient Demographic</span></button>
-      <button type="button" class="btn-secondary cb-guide-win" data-on-click="cbGuideGo" data-args='["ehis"]'><span>Get from eHIS</span></button>
-      <button type="button" class="btn-secondary cb-guide-hide" data-on-click="cbGuideHide" data-args='[]'><span>Hide tips</span></button>
-    </div>
-  </section>
+  <!-- Quick forms: one click to the most used forms (same handlers as the Forms menu) -->
+  <nav id="quickForms" class="qa-row" aria-label="Quick forms">
+    <button type="button" class="qa-tile" data-on-click="openSerialModal" data-args='[]' title="Serial Chart (Labs) - Alt+Shift+4" aria-keyshortcuts="Alt+Shift+4"><img src="./assets/thumb-serial.webp" alt="" width="160" height="64"><span>Serial Chart</span></button>
+    <button type="button" class="qa-tile" data-on-click="openPat301Modal" data-args='[]' title="PER. PAT 301 - Alt+Shift+1" aria-keyshortcuts="Alt+Shift+1"><img src="./assets/thumb-pat301.webp" alt="" width="160" height="64"><span>PAT 301</span></button>
+    <button type="button" class="qa-tile" data-on-click="openRa301Modal" data-args='[]' title="PER.SS-RA301 - Alt+Shift+2" aria-keyshortcuts="Alt+Shift+2"><img src="./assets/thumb-ra301.webp" alt="" width="160" height="64"><span>RA301</span></button>
+  </nav>
 
   <div id="main-sections">
 

@@ -217,7 +217,7 @@ document.addEventListener('keydown', (e) => {
     toggleVoiceDictation();
     return;
   }
-  const formShortcut = { Digit1: 'openPat301Modal', Digit2: 'openRa301Modal', Digit3: 'openRujukanModal' }[e.code];
+  const formShortcut = { Digit1: 'openPat301Modal', Digit2: 'openRa301Modal', Digit3: 'openRujukanModal', Digit4: 'openSerialModal' }[e.code];
   if (altShift && formShortcut) {
     e.preventDefault();
     if (typeof window[formShortcut] === 'function') window[formShortcut]();
