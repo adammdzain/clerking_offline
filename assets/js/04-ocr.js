@@ -509,6 +509,34 @@ function getFromEhis() {
   return ehisRequest('get', document.getElementById('btnEhisPaste'), 'Get from eHIS', fillEhisDemographics);
 }
 
+// Front-page "Fill demographics" tile: Get from eHIS, but asks before another patient's name goes over a
+// page that already holds a note or findings (they would end up under the new name).
+function qaFillDemographics() {
+  if (!/Windows/.test(navigator.userAgent)) {
+    showToast('Fill demographics works on a work PC with the PC helper.', 4000);
+    return;
+  }
+  return ehisRequest('get', document.getElementById('qaFill'), 'Fill demographics', (d) => {
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    const cur = { rn: val('patientHospitalID'), name: val('patientName') };
+    const content = !!val('docArea') ||
+      !!document.querySelector('#main-sections .main-section:not(#patient-demographic) .cb-summary.has-data');
+    if (content && ehisOtherPatient(cur, d) &&
+        !confirm(`Replace ${cur.name || 'the patient'} (${cur.rn || 'no RN'}) with ${d.name || '?'} (${d.hospitalId || 'no RN'})?\n\nThe note and cards on this page stay.`)) {
+      showToast('Kept ' + (cur.name || 'the patient on this page'), 2500);
+      return;
+    }
+    fillEhisDemographics(d);
+  });
+}
+
+// Is eHIS's patient a different one from the page's? The RN decides; without an RN on the page, the name.
+function ehisOtherPatient(cur, d) {
+  const rn = (s) => (s || '').replace(/[\s-]/g, '').toUpperCase();
+  if (rn(cur.rn)) return rn(cur.rn) !== rn(d.hospitalId);
+  return !!cur.name && cur.name.toUpperCase() !== (d.name || '').trim().toUpperCase();
+}
+
 // kind 'get' answers EHIS-DEMO (demographics), 'labs' EHIS-LABS (Serial Chart), 'ver' EHIS-VER (helper version),
 // 'watch' EHIS-WATCH (Results tracker setup; suffix = '/<key>' or '/off' after the nonce)
 async function ehisRequest(kind, btn, idleText, onData, onTimeout, suffix = '') {

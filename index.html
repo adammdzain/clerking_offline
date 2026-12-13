@@ -3089,7 +3089,10 @@
     .qa-row { display:flex; gap:8px; max-width:1480px; margin:12px auto 0; }
     html[data-theme] body button.qa-tile { display:flex; flex-direction:column; align-items:stretch; gap:4px; flex:0 1 160px; min-width:0; padding:5px; }
     .qa-tile img { display:block; width:100%; height:auto; aspect-ratio:5/2; border-radius:4px; border:1px solid var(--border); background:#fff; }
-    .qa-tile span { text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .qa-tile .qa-icon { display:flex; align-items:center; justify-content:center; gap:6px; aspect-ratio:5/2; border-radius:4px; border:1px dashed var(--border-strong); color:var(--accent); }
+    .qa-tile .qa-icon small { font-size:11px; line-height:13px; color:var(--muted); text-align:left; max-width:70px; white-space:normal; }
+    #qaFill { flex-direction:column-reverse; }   /* label first in the DOM (ehisRequest writes into the first span), icon on top */
+    .qa-tile > span:not(.qa-icon) { text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     html[data-theme="dark"] body .qa-tile img, html:not([data-theme]) .qa-tile img { filter:brightness(.85); }
     @media (max-width: 1480px) { .qa-row { margin-left:var(--board-gutter); margin-right:var(--board-gutter); } }
     @media screen and (min-width: 1181px) { .qa-row { margin:12px calc(var(--dock-w) + 2 * var(--board-gutter)) 0 var(--board-gutter); max-width:none; } }
@@ -3874,6 +3877,7 @@
 
   <!-- Quick forms: one click to the most used forms (same handlers as the Forms menu) -->
   <nav id="quickForms" class="qa-row" aria-label="Quick forms">
+    <button type="button" class="qa-tile" id="qaFill" data-on-click="qaFillDemographics" data-args='[]' title="Fills Patient Demographic from the eHIS chart opened last on this PC (needs the PC helper)"><span>Fill demographics</span><span class="qa-icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8.5" cy="11" r="2.5"/><path d="M4.5 17c.6-2 2.2-3 4-3s3.4 1 4 3"/><line x1="14" y1="10" x2="19" y2="10"/><line x1="14" y1="14" x2="18" y2="14"/></svg><small>from the last eHIS chart</small></span></button>
     <button type="button" class="qa-tile" data-on-click="openSerialModal" data-args='[]' title="Serial Chart (Labs) - Alt+Shift+4" aria-keyshortcuts="Alt+Shift+4"><img src="./assets/thumb-serial.webp" alt="" width="160" height="64"><span>Serial Chart</span></button>
     <button type="button" class="qa-tile" data-on-click="openPat301Modal" data-args='[]' title="PER. PAT 301 - Alt+Shift+1" aria-keyshortcuts="Alt+Shift+1"><img src="./assets/thumb-pat301.webp" alt="" width="160" height="64"><span>PAT 301</span></button>
     <button type="button" class="qa-tile" data-on-click="openRa301Modal" data-args='[]' title="PER.SS-RA301 - Alt+Shift+2" aria-keyshortcuts="Alt+Shift+2"><img src="./assets/thumb-ra301.webp" alt="" width="160" height="64"><span>RA301</span></button>
