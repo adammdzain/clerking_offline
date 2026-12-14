@@ -2763,7 +2763,9 @@
       box-shadow: var(--elev);
     }
     .forms-menu.open .forms-menu-list { display: flex; }
-    html[data-theme] body .forms-menu-list button {
+    html[data-theme] body .forms-menu-list button,
+    html[data-theme] body .forms-menu-list a {
+      display: flex; align-items: center; text-decoration: none; box-sizing: border-box;
       border: 0 !important; justify-content: flex-start; text-align: left; width: 100%;
       padding: 9px 12px; border-radius: var(--radius-sm);
     }
@@ -2917,7 +2919,8 @@
     html[data-theme] body header button,
     html[data-theme] body header .btn-secondary,
     html[data-theme] body header .btn-theme-toggle { border-color: transparent !important; white-space: nowrap; }
-    html[data-theme] body header .forms-menu-list button { color: var(--text-2) !important; }
+    html[data-theme] body header .forms-menu-list button,
+    html[data-theme] body header .forms-menu-list a { color: var(--text-2) !important; }
     html[data-theme] body header #accountBtn,
     html[data-theme] body header #accountBtn:hover {
       background: var(--accent) !important; color: var(--accent-ink) !important; border-color: var(--accent) !important;
@@ -3309,7 +3312,8 @@
     html[data-theme] body .toast { bottom: calc(var(--sheet-peek) + 16px); }
 
     /* ---------- Header: everyday actions in front, the rest under More ---------- */
-    html[data-theme] body header .forms-menu-list button { min-height: 36px; }
+    html[data-theme] body header .forms-menu-list button,
+    html[data-theme] body header .forms-menu-list a { min-height: 36px; }
     html[data-theme] body header .header-more .header-wipe {
       color: var(--danger) !important;
       margin-top: 4px;
@@ -3608,6 +3612,12 @@
           <button type="button" role="menuitem" class="btn-bt105" style="background:#0d9488; color:#f0fdfa;" data-on-click="openFisioterapiModal" data-args='[]'><span>Physiotherapy Referral</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="openSerialModal" data-args='[]'><span>Serial Chart (Labs)</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#475569; color:#f8fafc;" data-on-click="openEdFormsModal" data-args='[]'><span>ED forms</span></button>
+        </div>
+      </div>
+      <div class="forms-menu" id="notifyMenu">
+        <button type="button" class="btn-secondary forms-menu-btn" id="notifyMenuBtn" aria-haspopup="true" aria-expanded="false" data-on-click="toggleFormsMenu" data-args='[{"event": true}]'><span>Notify</span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div class="forms-menu-list" role="menu">
+          <a role="menuitem" class="btn-secondary" href="https://docs.google.com/forms/d/e/1FAIpQLScWedbToruoHDppaRl7iGnnq-6UZ6rZZ0oPV_d2A5gIFcHmaA/viewform" target="_blank" rel="noopener noreferrer" title="Animal bite notification (Google Form, opens in a new tab)"><span>Animal bite</span></a>
         </div>
       </div>
       <div class="forms-menu header-more">
