@@ -57,7 +57,54 @@ function fillEhisDemographics(d) {
 // older copy (e.g. another patient's) is never taken. PCs without the helper: timeout.
 let ehisFetchActive = false;
 function getFromEhis() {
+  // shortcut: "no helper" = not Windows, so a Windows PC without the helper still waits 45 s; add a helper ping if that bites
+  if (!/Windows/.test(navigator.userAgent)) return ehisFromTracker();
   return ehisRequest('get', document.getElementById('btnEhisPaste'), 'Get from eHIS', fillEhisDemographics);
+}
+
+// Phones (no PC helper): the account's results-tracker PC reads eHIS's Patient Details for every tracked RN
+// on its 5-min check (ehis-watch.ps1, items[LD].name + .demo); Get from eHIS fills Patient Demographic from
+// that, at once or when the PC's next check arrives, as long as the page is still on the same RN.
+let ehisWaitLd = '', ehisWaitTimer = null, ehisWaitUntil = 0;
+const ehisPageLd = () => mpLd({ fields: { values: { patientHospitalID: document.getElementById('patientHospitalID')?.value || '' } } });
+function ehisWaitStop() { ehisWaitLd = ''; clearInterval(ehisWaitTimer); ehisWaitTimer = null; }
+
+async function ehisFromTracker() {
+  const ld = ehisPageLd();
+  if (!ld) { showToast('Type the Hospital RN (e.g. LD12345678) first, then press Get from eHIS.', 5000); return; }
+  if (!rwSignedIn()) { showToast('Sign in first (Account): on a phone, Get from eHIS reads eHIS through your results-tracker PC.', 6000); return; }
+  ehisWaitStop();
+  ehisWaitLd = ld;
+  ehisWaitUntil = Date.now() + 12 * 60000;
+  await mpPush();   // saves the tab now, so the tracker PC's next check reads this RN
+  await rwRefresh();   // ends in ehisTrackerFill()
+  if (ehisWaitLd !== ld) return;   // filled, or a reason was shown
+  const st = rwState;
+  if (!st) { ehisWaitStop(); showToast('No results-tracker PC is linked to this account (eHIS > Results tracker), so this phone cannot read eHIS.', 7000); return; }
+  const last = st.at ? ` (${st.pc || 'PC'}, last check ${new Date(st.at).toTimeString().slice(0, 5)})` : '';
+  showToast(`Asked the tracker PC${last}. It reads ${ld} on its next check, within 5 min; the fields fill in if this page stays on ${ld}.`, 9000);
+  ehisWaitTimer = setInterval(() => { if (!document.hidden) rwRefresh(); }, 30000);
+}
+
+// After every results refresh (21-results-watch.js): fill the waiting RN once the PC has read it.
+function ehisTrackerFill() {
+  if (!ehisWaitLd) return;
+  const ld = ehisWaitLd;
+  if (ehisPageLd() !== ld) { ehisWaitStop(); return; }   // the page moved on to another patient
+  const item = rwState && rwState.items && rwState.items[ld];
+  if (item && item.demo && item.name) {
+    ehisWaitStop();
+    fillEhisDemographics({ ...item.demo, name: item.name, hospitalId: ld });
+  } else if (item && !item.err && 'name' in item && !item.name) {
+    ehisWaitStop();
+    showToast(`The tracker PC found no patient details for ${ld} in eHIS. Check the RN.`, 7000);
+  } else if (item && !item.err && !item.demo && !('name' in item)) {
+    ehisWaitStop();
+    showToast('The tracker PC has an old PC helper that does not read demographics. Update it (eHIS > PC helper).', 8000);
+  } else if (Date.now() > ehisWaitUntil) {
+    ehisWaitStop();
+    showToast(`The tracker PC has not read ${ld} yet. Is it on, with eHIS logged in? Press Get from eHIS to try again.`, 8000);
+  }
 }
 
 // Front-page "Fill demographics" tile: Get from eHIS, but asks before another patient's name goes over a

@@ -249,5 +249,48 @@ function d1() {
   const t5 = (await J(await call('pc', { method: 'POST', uid: 1 }))).body.token;
   DB.raw.prepare("UPDATE patients SET updated_at = ? WHERE id = ?").run(now - 6 * 864e5, '1'.repeat(32));
   assert.deepStrictEqual((await J(await call('list', { bearer: t5 }))).body.items, [], 'a patient past 5 days is not checked');
+
+  // Get from eHIS on a phone: fills Patient Demographic from the tracker PC's reading of the typed RN
+  {
+    const src23 = fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8');
+    const mpLdSrc = /function mpLd\(snap\) \{[\s\S]*?\n\}/.exec(src23)[0];
+    const el = { patientHospitalID: { value: 'ld 0012-3456' } };
+    const c = {
+      navigator: { userAgent: 'iPhone' }, toasts: [], filled: [], signedIn: true, next: [], timers: 0,
+      document: { getElementById: id => el[id] || null, addEventListener() {}, hidden: false },
+      setInterval: () => ++c.timers, clearInterval() {}, Date,
+    };
+    vm.createContext(c);
+    vm.runInContext(mpLdSrc + fs.readFileSync(path.join(__dirname, '../assets/js/04-ehis-import.js'), 'utf8') + `;
+      var rwState = null;
+      showToast = (t) => toasts.push(t); fillEhisDemographics = (d) => filled.push(d);
+      rwSignedIn = () => signedIn; mpPush = async () => {};
+      rwRefresh = async () => { if (next.length) rwState = next.shift(); ehisTrackerFill(); };
+      this.api = { getFromEhis, ehisTrackerFill, waiting: () => ehisWaitLd };`, c);
+    const { api } = c, last = () => c.toasts[c.toasts.length - 1];
+    const demo = { nric: '900101125555', altId: '', gender: 'Male', age: '36Y', dob: '01/01/1990' };
+    c.signedIn = false; await api.getFromEhis(); assert.match(last(), /Sign in/);
+    c.signedIn = true; el.patientHospitalID.value = 'LD12'; await api.getFromEhis(); assert.match(last(), /Type the Hospital RN/);
+    el.patientHospitalID.value = 'ld 0012-3456';
+    c.next = [null]; await api.getFromEhis(); assert.match(last(), /No results-tracker PC/); assert.strictEqual(api.waiting(), '');
+    // already read: fills at once, with the RN cleaned up
+    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'LHDC0401', items: { LD00123456: { label: 'x', name: 'ALI BIN ABU', demo, ev: [] } } }];
+    await api.getFromEhis();
+    assert.strictEqual(c.filled.length, 1); assert.strictEqual(c.filled[0].name, 'ALI BIN ABU'); assert.strictEqual(c.filled[0].hospitalId, 'LD00123456'); assert.strictEqual(c.filled[0].nric, demo.nric);
+    // not read yet: waits, then fills on the refresh that brings it
+    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'LHDC0401', items: {} }];
+    await api.getFromEhis(); assert.match(last(), /LHDC0401, last check \d\d:\d\d/); assert.strictEqual(api.waiting(), 'LD00123456'); assert.strictEqual(c.filled.length, 1);
+    c.next = [{ items: { LD00123456: { name: 'ALI BIN ABU', demo, ev: [] } } }]; await vm.runInContext('rwRefresh()', c);
+    assert.strictEqual(c.filled.length, 2); assert.strictEqual(api.waiting(), '');
+    // the page moved to another patient meanwhile: nothing fills
+    c.next = [{ items: {} }]; await api.getFromEhis();
+    el.patientHospitalID.value = 'LD99999999';
+    c.next = [{ items: { LD00123456: { name: 'ALI BIN ABU', demo, ev: [] } } }]; await vm.runInContext('rwRefresh()', c);
+    assert.strictEqual(c.filled.length, 2); assert.strictEqual(api.waiting(), '');
+    // eHIS has no such RN / an old helper on the PC: says so, stops waiting
+    c.next = [{ items: { LD99999999: { name: '', ev: [] } } }]; await api.getFromEhis(); assert.match(last(), /no patient details for LD99999999/); assert.strictEqual(api.waiting(), '');
+    c.next = [{ items: { LD99999999: { label: 'x', ev: [] } } }]; await api.getFromEhis(); assert.match(last(), /old PC helper/);
+    assert.strictEqual(c.filled.length, 2);
+  }
   console.log('results tracker checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

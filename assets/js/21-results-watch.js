@@ -140,7 +140,7 @@ async function rwRefresh() {
     if (rwState) rwSendSeen(rwMergeSeen(rwState.seen), rwState.seen);
   }
   catch (err) { rwSetStatus('Could not load results: ' + err.message); }
-  finally { rwBusy = false; rwRender(); }
+  finally { rwBusy = false; rwRender(); if (typeof ehisTrackerFill === 'function') ehisTrackerFill(); }
 }
 
 // "07:06" today, "3/12 18:31" on another day (eHIS keeps 24 h, so two dates can show)
