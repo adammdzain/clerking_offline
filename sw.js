@@ -25,7 +25,7 @@ const CORE_ASSETS = [
   './assets/js/01-core.js',
   './assets/js/02-forms-shared.js',
   './assets/js/03-clinical-notes.js',
-  './assets/js/04-ocr.js',
+  './assets/js/04-ehis-import.js',
   './assets/js/05-pdf-render.js',
   './assets/js/06-form-pat301.js',
   './assets/js/07-form-ra301.js',
@@ -59,21 +59,14 @@ const CORE_ASSETS = [
   './assets/per_ss_bt105.pdf',
   './assets/per_fisioterapi.pdf',
   './assets/serial_chart.pdf',
+  './assets/thumb-serial.webp',
+  './assets/thumb-pat301.webp',
+  './assets/thumb-ra301.webp',
   './assets/ed-forms/nnj-clerking.pdf',
 ];
 
-// The scanner (about 16 MB). Fetched in the background once the app is running, so a weak
-// connection cannot hold up the app. Until then scanning works online.
-const OCR_ASSETS = [
-  './assets/tesseract.min.js',
-  './assets/worker.min.js',
-  './assets/tesseract-core.wasm.js',
-  './assets/eng.traineddata.gz',
-];
-
 const FILE_CACHE = 'ed-doc-files';
-const ALL_ASSETS = CORE_ASSETS.concat(OCR_ASSETS);
-const KNOWN_ASSETS = new Set(ALL_ASSETS);
+const KNOWN_ASSETS = new Set(CORE_ASSETS);
 const SCOPE_URL = new URL('./', self.location.href);
 
 function revisionOf(path) {
@@ -149,8 +142,6 @@ async function ensureCached(paths, network) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     ensureCached(CORE_ASSETS, true)
-      // Costs no network: keeps the scanner files an older worker already downloaded.
-      .then(() => ensureCached(OCR_ASSETS, false).catch(() => {}))
   );
 });
 
@@ -159,7 +150,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(FILE_CACHE);
-    const wanted = new Set(ALL_ASSETS.map(cacheKey));
+    const wanted = new Set(CORE_ASSETS.map(cacheKey));   // also drops files no longer shipped (the old OCR engine)
     const stored = await cache.keys();
     await Promise.all(stored.filter(request => !wanted.has(request.url)).map(request => cache.delete(request)));
     const names = await caches.keys();
@@ -172,9 +163,6 @@ self.addEventListener('message', (event) => {
   const type = event.data && event.data.type;
   if (type === 'SKIP_WAITING') {
     self.skipWaiting();
-  } else if (type === 'CACHE_OCR') {
-    const reply = (message) => { if (event.source) event.source.postMessage({ type: message }); };
-    event.waitUntil(ensureCached(OCR_ASSETS, true).then(() => reply('OCR_READY'), () => reply('OCR_FAILED')));
   }
 });
 

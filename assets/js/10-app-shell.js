@@ -82,7 +82,6 @@ function requestPersistentStorage() {
 // ---- Service worker: register, look for updates, and let the user choose when to take one ----
 // sw.js serves every file from the cache, pages included, so a new version never appears by itself.
 // The browser re-checks sw.js; when a new one has finished downloading, the bar below offers it.
-const OCR_CACHED_KEY = 'ed_doc_offline_ready';
 let swUpdateRequested = false;
 
 function showUpdateBar(onAccept) {
@@ -137,20 +136,6 @@ if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || win
         watchServiceWorker(reg);
       })
       .catch(err => console.warn('[PWA] Service Worker registration failed:', err));
-
-    // The app is running: now fetch the scanner files in the background.
-    navigator.serviceWorker.ready.then(reg => {
-      if (reg.active) reg.active.postMessage({ type: 'CACHE_OCR' });
-    }).catch(() => {});
-  });
-
-  navigator.serviceWorker.addEventListener('message', (event) => {
-    if (!event.data || event.data.type !== 'OCR_READY') return;
-    try {
-      if (localStorage.getItem(OCR_CACHED_KEY)) return;
-      localStorage.setItem(OCR_CACHED_KEY, '1');
-    } catch (e) { return; }
-    showToast('ED Doc is ready to use offline', 4000);
   });
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -217,7 +202,7 @@ document.addEventListener('keydown', (e) => {
     toggleVoiceDictation();
     return;
   }
-  const formShortcut = { Digit1: 'openPat301Modal', Digit2: 'openRa301Modal', Digit3: 'openRujukanModal' }[e.code];
+  const formShortcut = { Digit1: 'openPat301Modal', Digit2: 'openRa301Modal', Digit3: 'openRujukanModal', Digit4: 'openSerialModal' }[e.code];
   if (altShift && formShortcut) {
     e.preventDefault();
     if (typeof window[formShortcut] === 'function') window[formShortcut]();

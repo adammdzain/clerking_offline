@@ -52,7 +52,7 @@ function cbCloseGhost(from, to) {
 // Order inside a run is untouched, so the sibling lookups in 03-clinical-notes.js still hold.
 function cbGroupFields(box) {
   const startsField = el => el.tagName === 'LABEL' || el.classList.contains('vital-slider-label-row');
-  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('ocr-zone') || el.classList.contains('grid-2') || el.classList.contains('grid-3');
+  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('grid-2') || el.classList.contains('grid-3');
   const kids = Array.from(box.children);
   if (!kids.some(startsField)) return;
   let field = null;
@@ -143,40 +143,6 @@ function cbRefresh() {
     strip.title = strip.textContent;
   }
   document.getElementById('noteStatus').textContent = cbNoteStatus(note);
-  cbGuideRefresh(!note.trim() && patient === 'No patient entered' &&
-    !Array.from(document.querySelectorAll('#main-sections .cb-summary')).some(l => l.classList.contains('has-data')));
-}
-
-// ---------- Getting-started card: only on an empty board, until "Hide tips" ----------
-const CB_GUIDE_OFF = 'ed_doc_guide_off';
-function cbGuideRefresh(empty) {
-  const guide = document.getElementById('cbGuide');
-  if (!guide) return;
-  let off = false;
-  try { off = localStorage.getItem(CB_GUIDE_OFF) === '1'; } catch (e) {}
-  guide.hidden = off || !empty;
-}
-
-function cbGuideGo(what) {
-  const card = document.getElementById('patient-demographic');
-  const button = card && card.querySelector('.main-collapsible');
-  if (button && button.getAttribute('aria-expanded') !== 'true') button.click();
-  if (what === 'ehis') { document.getElementById('btnEhisPaste')?.click(); return; }
-  setTimeout(() => {
-    card?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    document.getElementById('patientName')?.focus({ preventScroll: true });
-  }, 250);
-}
-
-function cbGuideHide() {
-  try { localStorage.setItem(CB_GUIDE_OFF, '1'); } catch (e) {}
-  document.getElementById('cbGuide').hidden = true;
-  showToast('Tips hidden on this device', 2500);
-}
-
-// "Get from eHIS" works only on a Windows work PC with the PC helper: not offered elsewhere
-if (typeof document !== 'undefined' && !/Windows/.test(navigator.userAgent)) {
-  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.cb-guide-win').forEach(el => { el.hidden = true; el.style.display = 'none'; }));
 }
 
 // Cards keep their order: an open card takes its own full row, so it never lets later tiles jump above it.
@@ -416,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
       timer = setTimeout(cbRefresh, 200);
     });
   });
-  // OCR, dictation and the template renderers fill fields without firing events.
+  // eHIS import, dictation and the template renderers fill fields without firing events.
   setInterval(() => { if (!document.hidden) cbRefresh(); }, 1500);
   new ResizeObserver(cbFitBoard).observe(document.getElementById('main-sections'));
 });

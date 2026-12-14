@@ -30,4 +30,12 @@ vm.runInContext(lt + ';this.lt=lineTokens;', ctx);
 assert.deepStrictEqual(Array.from(ctx.lt('0.9% NaCl 1 pint\n1.5L IV NS\n0.5mg IM adrenaline\n2. NBM\n3) IV PCM 1g\n4.\n10. CBD')),
   ['0.9% NaCl 1 pint', '1.5L IV NS', '0.5mg IM adrenaline', 'NBM', 'IV PCM 1g', 'CBD']);
 assert.deepStrictEqual(Array.from(ctx.lt('1. 0.9% NaCl')), ['0.9% NaCl']);
+// Front-page "Fill demographics": is eHIS's patient a different one from the page's?
+const ehis = fs.readFileSync(__dirname + '/../assets/js/04-ehis-import.js', 'utf8');
+vm.runInContext(ehis.slice(ehis.indexOf('function ehisOtherPatient('), ehis.indexOf('\n// kind \'get\' answers')) + ';this.other=ehisOtherPatient;', ctx);
+assert.strictEqual(ctx.other({ rn: 'LD 123-4', name: 'A' }, { hospitalId: 'ld1234', name: 'B' }), false, 'same RN, spacing/case ignored');
+assert.strictEqual(ctx.other({ rn: 'LD123', name: 'A' }, { hospitalId: 'LD999', name: 'A' }), true, 'different RN');
+assert.strictEqual(ctx.other({ rn: '', name: 'AHMAD' }, { hospitalId: 'LD1', name: 'ahmad' }), false, 'no RN on page: same name');
+assert.strictEqual(ctx.other({ rn: '', name: 'AHMAD' }, { hospitalId: 'LD1', name: 'SITI' }), true, 'no RN on page: other name');
+assert.strictEqual(ctx.other({ rn: '', name: '' }, { hospitalId: 'LD1', name: 'SITI' }), false, 'empty page: nothing to replace');
 console.log('pc-helper checks OK');

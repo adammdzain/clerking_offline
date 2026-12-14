@@ -37,6 +37,7 @@
     'toggleSurveyNormal', 'toggleTheme', 'toggleVoiceDictation', 'triggerPWAInstall',
     'undoExamAction', 'undoTraumaPin', 'wipePatientData',
     'addSerialColumn', 'clearSerialPatient', 'closeSerialModal', 'downloadSerialPdf', 'getSerialBaseline', 'getSerialLabs',
+    'qaFillDemographics',
     'openOrShareSerialPdf', 'openSerialModal', 'printSerialPdf', 'refreshSerialPreview',
     'openEdFormsModal', 'closeEdFormsModal', 'printEdForm',
     'toggleSerialMobileView', 'openEhis', 'orderBloods', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
@@ -45,7 +46,6 @@
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
     'mpOpen', 'mpNew', 'mpDelete', 'mpKeep', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
-    'cbGuideGo', 'cbGuideHide',
     // schema_editor.html and schema-editor.js
     'addChips', 'addChipGroup', 'renameChipGroup', 'moveChipGroup', 'deleteChipGroup', 'chooseSetupFile', 'closeAddModal', 'closeChipModal', 'deleteChip', 'deleteField',
     'deleteSubmenu', 'downloadTemplatesFile', 'loadSetupFile', 'moveChip', 'moveField',

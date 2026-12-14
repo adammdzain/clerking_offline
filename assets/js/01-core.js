@@ -248,12 +248,6 @@ function loadScript(src) {
   return promise;
 }
 
-async function ensureOcrLibrary() {
-  if (typeof Tesseract === 'undefined') {
-    await loadScript('./assets/tesseract.min.js');
-  }
-}
-
 async function ensurePdfLibraries() {
   const promises = [];
   if (typeof PDFLib === 'undefined') promises.push(loadScript('./assets/pdf-lib.min.js'));

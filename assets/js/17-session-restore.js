@@ -403,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
       timer = setTimeout(saveSessionNow, 400);
     });
   });
-  // OCR and the template renderers fill fields without firing events.
+  // eHIS import and the template renderers fill fields without firing events.
   setInterval(() => { if (!document.hidden) saveSessionNow(); }, 3000);
   // A phone may discard the page any time after it is hidden.
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveSessionNow(); });
