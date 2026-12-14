@@ -144,5 +144,46 @@ function d1() {
   store.ed_mp = JSON.stringify({ id, base: 3, sent: 'x', at: Date.now() - 6 * DAY });
   await c.refresh();
   assert.match(toasts.splice(0)[0], /deleted 5 days after its last save/, 'last saved 6 days ago: the 5-day deletion');
+
+  // RN typed with a space or dash is still tracked; the field keeps what was typed
+  const page = (api) => {
+    const st = {}, calls = [], toasts = [], reloads = [], asked = [];
+    const x = { JSON, Date, serve: api, calls, toasts, reloads, asked, acctGet: () => ({}), serialState: null, serialStorageKey: (rn) => 'ed_serial_' + rn, showToast: (m) => toasts.push(m), confirm: (m) => { asked.push(m); return x.answer; },
+      localStorage: { getItem: k => st[k] ?? null, setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } } };
+    vm.createContext(x);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8') +
+      ';mpApi=async(p,m,b)=>{calls.push([p,m||"GET",b]);return serve(p,m,b);};mpReload=()=>{reloads.push(1);};mpRender=()=>{};mpRenderOld=()=>{};mpPush=async()=>{};' +
+      'this.api={mpLd,mpNew,mpKeep,state:mpState};', x);
+    return { ...x.api, x, st };
+  };
+  const pg = page(async () => ({ patients: [] }));
+  assert.strictEqual(pg.mpLd({ fields: { values: { patientHospitalID: 'ld 0012-3456' } } }), 'LD00123456');
+  assert.strictEqual(pg.mpLd({ fields: { values: { patientHospitalID: 'RN 123/26' } } }), '', 'not an eHIS ID: not tracked');
+
+  // + New patient while the open patient is not saved (offline): asks first, like opening a tab
+  pg.st.ed_doc_fields = JSON.stringify({ data: { values: { patientName: 'Ali', patientHospitalID: 'LD00123456' } } });
+  pg.st.ed_mp = JSON.stringify({ id, base: 3, sent: 'older text' });
+  pg.x.answer = false;
+  await pg.mpNew();
+  assert.strictEqual(pg.x.asked.length, 1); assert.strictEqual(pg.x.reloads.length, 0, 'No: the page stays');
+  assert.ok(pg.st.ed_doc_fields, 'No: nothing wiped');
+  pg.x.answer = true;
+  await pg.mpNew();
+  assert.strictEqual(pg.x.reloads.length, 1); assert.strictEqual(pg.st.ed_mp, undefined, 'Yes: new patient');
+  const s2 = page(async () => ({ patients: [] }));   // everything saved: no question
+  s2.st.ed_doc_fields = JSON.stringify({ data: { values: { patientName: 'Ali' } } });
+  s2.st.ed_mp = JSON.stringify({ id, base: 3, sent: JSON.stringify({ fields: { values: { patientName: 'Ali' } }, note: '', serial: null }) });
+  await s2.mpNew();
+  assert.strictEqual(s2.x.asked.length, 0, 'saved: no question'); assert.strictEqual(s2.x.reloads.length, 1);
+
+  // Keep 5 more days: the same data saved again from the version on the server; the open tab's base follows
+  const data = { fields: { values: { patientName: 'Ward Patient' } }, note: 'n', serial: null };
+  const kp = page(async (p, m) => m === 'PUT' ? { version: 8, conflict: false } : p === '' ? { patients: [{ id, version: 8, updatedAt: Date.now(), device: 'phone' }] } : { label: 'Ward Patient', ld: 'LD00000077', version: 7, data });
+  kp.st.ed_mp = JSON.stringify({ id, base: 7, sent: 'x' });
+  await kp.mpKeep(id);
+  const put = kp.x.calls.find(c => c[1] === 'PUT');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(put[2])), { label: 'Ward Patient', ld: 'LD00000077', data, base: 7 }, 'unchanged data, current version as base');
+  assert.strictEqual(kp.state().base, 8, 'open here: next autosave is not a conflict');
+  assert.match(kp.x.toasts[0], /^Kept Ward Patient until /);
   console.log('my patients checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

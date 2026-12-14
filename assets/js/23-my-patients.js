@@ -48,7 +48,8 @@ function mpLabel(snap) {
   return String(v.patientName || '').trim() || String(v.patientHospitalID || '').trim() || 'Unnamed patient';
 }
 function mpLd(snap) {
-  const id = String(((snap.fields && snap.fields.values) || {}).patientHospitalID || '').trim().toUpperCase();
+  // "LD 00123456" / "LD-00123456" are tracked too; the field itself keeps what was typed
+  const id = String(((snap.fields && snap.fields.values) || {}).patientHospitalID || '').replace(/[\s-]+/g, '').toUpperCase();
   return /^[A-Z]{2}\d{6,10}$/.test(id) ? id : '';
 }
 // stable text of a snapshot, without the serial chart's own save time
@@ -96,14 +97,17 @@ function mpReload(resume) {
   location.reload();
 }
 
+// Save the page first; true when nothing unsaved would be lost by leaving it (or the doctor agrees to lose it).
+async function mpLeaveOk(what) {
+  await mpPush();
+  const st = mpState(), snap = mpSnapshot();
+  return mpIsEmpty(snap) || (st.id && st.sent === mpText(snap)) ||
+    confirm(`The patient on this page could not be saved to your account (offline?). ${what} anyway and lose the unsaved changes?`);
+}
+
 // Put a patient from the server on this page.
 async function mpOpen(id, quiet, message) {
-  if (!quiet) {
-    await mpPush();
-    const st = mpState(), snap = mpSnapshot();
-    if (!mpIsEmpty(snap) && (!st.id || st.sent !== mpText(snap)) &&
-      !confirm('The patient on this page could not be saved to your account (offline?). Switch anyway and lose the unsaved changes?')) return;
-  }
+  if (!quiet && !(await mpLeaveOk('Switch'))) return;
   let p;
   try { mpSetStatus('Opening...'); p = await mpApi('/' + id); }
   catch (e) { mpSetStatus(''); showToast('Could not open the patient: ' + e.message, 5000); return; }
@@ -120,7 +124,7 @@ async function mpOpen(id, quiet, message) {
 }
 
 async function mpNew() {
-  await mpPush();
+  if (!(await mpLeaveOk('Start a new patient'))) return;
   mpClearLocal();
   mpReload(false);
 }
@@ -281,7 +285,22 @@ function mpRenderOld() {
   // labels escaped (rwEsc); data-args hold 32-hex ids only
   document.getElementById('mpOldList').innerHTML = old.map(p => `<div class="mp-ver">
       <div style="flex:1; min-width:0;"><b>${rwEsc(p.label)}</b> - last saved ${rwEsc(mpDate(p.updatedAt))}, deleted ${rwEsc(mpDate(mpDeletesAt(p)))}</div>
+      <button type="button" class="btn-secondary" data-on-click="mpKeep" data-args='${JSON.stringify([p.id])}'><span>Keep ${MP_KEEP_DAYS} more days</span></button>
       <button type="button" class="btn-secondary" data-on-click="mpDelete" data-args='${JSON.stringify([p.id])}'><span>Discharge</span></button></div>`).join('');
+}
+
+// A patient staying longer (ward, handover): save it again unchanged, so the 5-day deletion starts over.
+async function mpKeep(id) {
+  try {
+    const p = await mpApi('/' + id);
+    const r = await mpApi('/' + id, 'PUT', { label: p.label, ld: p.ld, data: p.data, base: p.version });
+    const st = mpState();
+    if (st.id === id && st.base === p.version) mpSetState({ ...st, base: r.version });   // open here: its next save is not a conflict
+    showToast(r.conflict ? 'Kept, but this patient was also changed on another device just now: check Patients > Earlier versions.'
+      : `Kept ${p.label} until ${mpDate(Date.now() + MP_KEEP_DAYS * 86400000)}.`, r.conflict ? 9000 : 4000);
+  } catch (e) { showToast('Could not keep the patient: ' + e.message, 5000); }
+  await mpRefresh();
+  mpRenderOld();
 }
 
 async function mpDischargeOld() {
