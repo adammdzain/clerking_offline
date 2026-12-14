@@ -2918,6 +2918,16 @@
     html[data-theme] body header .btn-secondary,
     html[data-theme] body header .btn-theme-toggle { border-color: transparent !important; white-space: nowrap; }
     html[data-theme] body header .forms-menu-list button { color: var(--text-2) !important; }
+    html[data-theme] body header #accountBtn,
+    html[data-theme] body header #accountBtn:hover {
+      background: var(--accent) !important; color: var(--accent-ink) !important; border-color: var(--accent) !important;
+      font-size: 14px !important; font-weight: 700 !important; padding: 8px 18px; margin-left: 6px;
+    }
+    html[data-theme] body header #accountBtn:hover { filter: brightness(1.1); }
+    /* phone: the header row has no spare width (bigger size pushed eHIS under "ED Doc") */
+    @media (max-width: 480px) {
+      html[data-theme] body header #accountBtn { font-size: 12.5px !important; padding: 7px 10px; margin-left: 2px; }
+    }
 
     /* ---------- Board ---------- */
     html[data-theme] body #main-sections {
