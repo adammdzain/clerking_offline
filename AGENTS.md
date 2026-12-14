@@ -38,7 +38,7 @@ sometimes from different copies of this repo. Follow these steps so no one undoe
    `CLOUDFLARE_ACCOUNT_ID=<account that owns the eddoc Pages project; see npx wrangler whoami> npx wrangler pages deploy <tmp-dir> --project-name eddoc --branch main --commit-dirty=true --force`
    - `--force` is required (a Worker with the same name exists). Deploy only to the Pages project
      `eddoc`, never to any Worker.
-   - Uploads of the big OCR files often time out. Re-run until "Deployment complete"; each retry
+   - Uploads sometimes time out. Re-run until "Deployment complete"; each retry
      sends only the missing files.
 5. Verify: `curl -s https://eddoc.pages.dev/build_id.txt` must equal the build id that
    `build_dist.py` printed.

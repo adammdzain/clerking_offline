@@ -52,7 +52,7 @@ function cbCloseGhost(from, to) {
 // Order inside a run is untouched, so the sibling lookups in 03-clinical-notes.js still hold.
 function cbGroupFields(box) {
   const startsField = el => el.tagName === 'LABEL' || el.classList.contains('vital-slider-label-row');
-  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('ocr-zone') || el.classList.contains('grid-2') || el.classList.contains('grid-3');
+  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('grid-2') || el.classList.contains('grid-3');
   const kids = Array.from(box.children);
   if (!kids.some(startsField)) return;
   let field = null;
@@ -382,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
       timer = setTimeout(cbRefresh, 200);
     });
   });
-  // OCR, dictation and the template renderers fill fields without firing events.
+  // eHIS import, dictation and the template renderers fill fields without firing events.
   setInterval(() => { if (!document.hidden) cbRefresh(); }, 1500);
   new ResizeObserver(cbFitBoard).observe(document.getElementById('main-sections'));
 });
