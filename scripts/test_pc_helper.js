@@ -23,6 +23,10 @@ ctx.document.getElementById = () => ({ value: ' ld00368324 ' }); vm.runInContext
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order/LD00368324');
 ctx.document.getElementById = () => ({ value: 'RN 12/26' }); vm.runInContext('orderBloods()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
+ctx.document.getElementById = () => ({ value: ' ld00232737 ' }); vm.runInContext('orderTto()', ctx);
+assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto/LD00232737');
+ctx.document.getElementById = () => ({ value: '' }); vm.runInContext('orderTto()', ctx);
+assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto');
 // Plan numbering: "1. " is stripped, a leading decimal dose is not (0.9% must not become 9%)
 const notes = fs.readFileSync(__dirname + '/../assets/js/03-clinical-notes.js', 'utf8');
 const lt = notes.slice(notes.indexOf('function lineTokens('), notes.indexOf('function toggleSingleChip('));

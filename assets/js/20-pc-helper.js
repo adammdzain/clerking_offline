@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.12.14.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.12.16.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';
@@ -52,6 +52,14 @@ function orderBloods() {
   const id = (document.getElementById('patientHospitalID')?.value || '').trim().toUpperCase();
   window.location.href = /^[A-Z]{2}\d{6,10}$/.test(id) ? 'eddoc-ehis://order/' + id : 'eddoc-ehis://order';
   showToast('Opening the order picker on this PC... (needs the PC helper)', 5000);
+}
+
+// TTO (home medicines): the helper's drug-set picker releases them to pharmacy in a hidden eHIS chart.
+// Same ID rule as Order bloods; an open eHIS chart still wins on the PC.
+function orderTto() {
+  const id = (document.getElementById('patientHospitalID')?.value || '').trim().toUpperCase();
+  window.location.href = /^[A-Z]{2}\d{6,10}$/.test(id) ? 'eddoc-ehis://tto/' + id : 'eddoc-ehis://tto';
+  showToast('Opening the TTO picker on this PC... (needs PC helper 2026.12.16.1)', 5000);
 }
 
 // Every Get from eHIS / Get labs answer carries the helper's version (none before 2026.11.27.1).
