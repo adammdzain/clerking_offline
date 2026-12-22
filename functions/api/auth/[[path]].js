@@ -96,13 +96,20 @@ export async function onRequest({ request, env, params }) {
     const login = USERNAME.test(username) ? await env.DB.prepare('SELECT * FROM logins WHERE username = ?').bind(username).first() : null;
     const wrong = json({ error: 'Wrong ID or password.' }, 401);
     if (!login) { await checkPassword(password, DUMMY_HASH); return wrong; }
-    if (login.locked_until > now) return json({ error: `Too many wrong passwords. Try again in ${Math.ceil((login.locked_until - now) / 60000)} min, or ask the admin to reset it.` }, 429);
+    // The try is counted BEFORE the password is checked, in one statement: guesses sent at the same moment
+    // each use one of the 5 tries (counting afterwards let any number through together).
+    const counted = await env.DB.prepare(`UPDATE logins SET fails = CASE WHEN fails + 1 >= ${LOCK_AFTER} THEN 0 ELSE fails + 1 END,
+      locked_until = CASE WHEN fails + 1 >= ${LOCK_AFTER} THEN ? ELSE 0 END WHERE username = ? AND locked_until <= ? RETURNING locked_until`)
+      .bind(now + LOCK_MS, username, now).first();
+    if (!counted) {
+      const until = login.locked_until > now ? login.locked_until : now + LOCK_MS;   // locked since we read the row
+      return json({ error: `Too many wrong passwords. Try again in ${Math.ceil((until - now) / 60000)} min, or ask the admin to reset it.` }, 429);
+    }
     if (!await checkPassword(password, login.pw)) {
-      const fails = login.fails + 1, lock = fails >= LOCK_AFTER;
-      await env.DB.prepare('UPDATE logins SET fails = ?, locked_until = ? WHERE username = ?').bind(lock ? 0 : fails, lock ? now + LOCK_MS : 0, username).run();
-      await audit(env, login.user_id, lock ? 'wrong password: locked 15 min' : 'wrong password', device);
+      await audit(env, login.user_id, counted.locked_until ? 'wrong password: locked 15 min' : 'wrong password', device);
       return wrong;
     }
+    await env.DB.prepare('UPDATE logins SET fails = 0, locked_until = 0 WHERE username = ?').bind(username).run();   // right password: not a wrong try
     let pw = login.pw;
     if (login.must_change) {
       const np = String(b.newPassword || '');
@@ -112,7 +119,7 @@ export async function onRequest({ request, env, params }) {
       pw = await hashPassword(np);
       await audit(env, login.user_id, 'password set', device);
     }
-    await env.DB.prepare('UPDATE logins SET pw = ?, must_change = 0, fails = 0, locked_until = 0, last_login = ? WHERE username = ?').bind(pw, now, username).run();
+    await env.DB.prepare('UPDATE logins SET pw = ?, must_change = 0, last_login = ? WHERE username = ?').bind(pw, now, username).run();
     return json({ ok: true }, 200, { 'set-cookie': await startSession(env, login.user_id, b.trust === true, device, now) });
   }
   const s = await getSession(request, env, now);

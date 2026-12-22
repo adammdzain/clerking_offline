@@ -164,6 +164,15 @@ function d1() {
   made = await (await post('admin/reset', { username: 'ali' }, doc)).json();
   assert.strictEqual((await call('me', { cookie: val(ali) })).status, 401, 'reset signs the account out everywhere');
   assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 403, 'unlocked, new temporary password');
+  // the right temporary password while choosing a new one is never a wrong try
+  for (let i = 0; i < 6; i++) assert.strictEqual((await login({ username: 'ali', password: made.password, newPassword: 'short' })).status, 400);
+  // guesses sent all at once get the same 5 tries, not one each
+  const burst = (await Promise.all(Array.from({ length: 30 }, (_, i) => login({ username: 'ali', password: 'burst' + i })))).map(r => r.status);
+  assert.deepStrictEqual([burst.filter(s => s === 401).length, burst.filter(s => s === 429).length], [5, 25], 'at once: 5 checked, the rest refused');
+  assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 429, 'and the ID is locked');
+  DB.raw.prepare("UPDATE logins SET locked_until = ? WHERE username = 'ali'").run(Date.now() - 1);
+  assert.strictEqual((await login({ username: 'ali', password: 'guess' })).status, 401, '15 min later: tries again');
+  assert.strictEqual((await login({ username: 'ali', password: made.password })).status, 403, 'and the right one works');
   const aliId = DB.raw.prepare("SELECT id FROM users WHERE email = 'user:ali'").get().id;
   // Ali's patients, tracker PC and notifications go with the ID; another doctor's stay
   const nowP = Date.now(), docId = DB.raw.prepare("SELECT id FROM users WHERE email = 'doc@example.com'").get().id;
