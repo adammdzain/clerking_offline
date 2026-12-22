@@ -353,6 +353,7 @@ function initSessionRestore() {
     close();
     wipeDraftStorage();
     wipeSessionStorage();
+    if (typeof mpSetState === 'function') mpSetState(null);   // the previous patient's tab is not this page any more
     window.edDocRestorePending = false;
     sessionSaveReady = true;
   }, { once: true });

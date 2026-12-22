@@ -2928,8 +2928,17 @@
     }
     html[data-theme] body header #accountBtn:hover { filter: brightness(1.1); }
     /* phone: the header row has no spare width (bigger size pushed eHIS under "ED Doc") */
-    @media (max-width: 480px) {
+    @media (max-width: 520px) {
       html[data-theme] body header #accountBtn { font-size: 12.5px !important; padding: 7px 10px; margin-left: 2px; }
+      html[data-theme] body header #accountBtn span { display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+      /* the mark alone: "ED Doc" ran under the eHIS button (screen readers still get the name) */
+      html[data-theme] body header h1 { font-size: 0; gap: 0; }
+      html[data-theme] body header .button-row > .forms-menu > .forms-menu-btn { padding-left: 8px; padding-right: 8px; }
+    }
+    /* small phone, signed in with a long name and a results badge: still one row */
+    @media (max-width: 430px) {
+      html[data-theme] body header #accountBtn span { max-width: 44px; }
+      html[data-theme] body header .button-row > .forms-menu > .forms-menu-btn { padding-left: 5px; padding-right: 5px; }
     }
 
     /* ---------- Board ---------- */
@@ -3564,7 +3573,7 @@
     html[data-theme] body .nnj-result .is-high { border-left-color: #e8590c; }
     html[data-theme] body .nnj-result .is-urgent { border-left-color: var(--danger); font-weight: 600; }
     /* Serial Chart grid: rows = tests, columns = result times */
-    #serialModal .modal-body { grid-template-columns: 1.35fr 0.65fr; }
+    @media (min-width: 901px) { #serialModal .modal-body { grid-template-columns: 1.35fr 0.65fr; } }   /* narrower: one pane, like every form */
     .serial-grid-wrap { overflow-x: auto; }
     .serial-grid { border-collapse: collapse; font-size: 12px; }
     .serial-grid th, .serial-grid td { border: 1px solid var(--border); padding: 0; }
@@ -4651,7 +4660,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
                 <label>11. Kategori Bayaran</label>
                 <div class="radio-pill-group">
                   <label>
-                    <input type="radio" name="pat301_bayar" id="pat301_bayar_percuma" value="percuma" checked>
+                    <input type="radio" name="pat301_bayar" id="pat301_bayar_percuma" value="percuma">
                     <span>Percuma (Warganegara)</span>
                   </label>
                   <label>

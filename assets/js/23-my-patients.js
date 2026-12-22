@@ -26,7 +26,7 @@ async function mpApi(path, method = 'GET', body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 401) { if (typeof acctCheck === 'function') acctCheck(); throw new Error('signed out'); }
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'server answered ' + res.status);
+  if (!res.ok) throw Object.assign(new Error((await res.json().catch(() => ({}))).error || 'server answered ' + res.status), { status: res.status });
   return res.json();
 }
 
@@ -43,6 +43,15 @@ function mpSnapshot() {
   return { fields, note, serial };
 }
 const mpIsEmpty = (snap) => !snap.fields && !snap.note.trim() && !snap.serial;
+// No fields and no note on the page, though the open patient's last save had some: the page was cleared
+// (Start new patient, 12-hour expiry, wipe). Only its serial chart is left, and saving that alone would
+// blank the patient on the account.
+function mpPageCleared(st) {
+  const snap = mpSnapshot();
+  let sent = {};
+  try { sent = JSON.parse(st.sent) || {}; } catch (e) {}
+  return !snap.fields && !snap.note.trim() && !!(sent.fields || String(sent.note || '').trim());
+}
 function mpLabel(snap) {
   const v = (snap.fields && snap.fields.values) || {};
   return String(v.patientName || '').trim() || String(v.patientHospitalID || '').trim() || 'Unnamed patient';
@@ -67,18 +76,30 @@ async function mpPush() {
   const text = mpText(snap);
   if (st.id && text === st.sent) return;
   mpBusy = true;
+  let gone = false;
   const id = st.id || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   try {
     mpSetStatus('Saving...');
     const r = await mpApi('/' + id, 'PUT', { label: mpLabel(snap), ld: mpLd(snap), data: snap, base: st.base || 0 });
-    if (mpState().id && mpState().id !== id) return;   // switched patient meanwhile: that page owns the state now
+    if ((mpState().id || '') !== (st.id || '')) return;   // switched or let go of the patient meanwhile: that page owns the state now
     mpSetState({ ...mpState(), id, base: r.version, sent: text });
     mpSetStatus('Saved');
     if (r.conflict) showToast('This patient was also changed on another device. Your version is saved; the other one is under Patients > Earlier versions.', 9000);
     if (!st.id) mpRefresh();
   } catch (e) {
+    gone = e.status === 410;
     mpSetStatus(navigator.onLine ? 'Not saved: ' + e.message : 'Offline - saves when back online');
   } finally { mpBusy = false; }
+  if (gone && !document.hidden) mpRefresh();   // discharged on another device: say so now, not at the next poll
+}
+
+// Another patient is about to go onto this page (Get from eHIS): save the open one, then let go of its
+// tab, so it stays on the account as it was and the page is saved as a patient of its own.
+async function mpLetGo() {
+  if (!mpState().id && !mpBusy) return;
+  for (let i = 0; mpBusy && i < 50; i++) await new Promise(r => setTimeout(r, 100));   // an autosave on its way
+  await mpPush();
+  mpSetState(null);
 }
 
 function mpClearLocal() {
@@ -156,7 +177,9 @@ function mpFinishDischarge() {
 }
 
 async function mpDischargeNow(id) {
-  try { await mpApi('/' + id, 'DELETE'); } catch (e) { showToast('Could not remove: ' + e.message, 5000); mpRefresh(); return; }
+  mpBusy = true;   // no autosave of this patient while it is being deleted
+  try { await mpApi('/' + id, 'DELETE'); } catch (e) { mpBusy = false; showToast('Could not remove: ' + e.message, 5000); mpRefresh(); return; }
+  mpBusy = false;
   if (mpState().id === id) { mpClearLocal(); mpReload(false); return; }
   await mpRefresh();
   if (document.getElementById('mpModal')?.classList.contains('active')) mpRenderOld();
@@ -171,8 +194,14 @@ async function mpRefresh() {
   if (st.id && !cur && !mpBusy) {
     // saved in the last 5 days = another device discharged it; else the server's 5-day deletion (KEEP_MS)
     const recent = st.at && Date.now() - st.at < MP_KEEP_DAYS * 86400000;
-    showToast(recent ? 'This patient was discharged on another device.'
-      : `This patient is no longer on your account: deleted ${MP_KEEP_DAYS} days after its last save, or discharged on another device.`, 8000);
+    const why = recent ? 'This patient was discharged on another device.'
+      : `This patient is no longer on your account: deleted ${MP_KEEP_DAYS} days after its last save, or discharged on another device.`;
+    const snap = mpSnapshot();
+    if (!mpIsEmpty(snap) && mpText(snap) !== st.sent &&
+        !confirm(`${why}\n\nThis page has changes that were not saved.\nOK: remove the patient from this page too.\nCancel: keep this page as a new patient.`)) {
+      mpSetState(null); mpRender(); return;   // the next autosave gives it a tab of its own
+    }
+    showToast(why, 8000);
     mpClearLocal(); mpReload(false); return;
   }
   if (cur && cur.updatedAt !== st.at) mpSetState({ ...st, at: cur.updatedAt });   // the account's last save, for the message above
@@ -330,6 +359,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   const settle = setInterval(() => {
     if (window.edDocRestorePending) return;
     clearInterval(settle);
+    if (mpState().id && mpPageCleared(mpState())) mpSetState(null);   // before its serial chart is loaded below
     const st = mpState();
     // the opened patient's serial chart is the one the Serial Chart form shows, whatever RN Demographic has
     if (st.id && typeof st.serialRn === 'string' && !serialState) serialState = loadSerialChart(st.serialRn);

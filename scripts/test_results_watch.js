@@ -196,6 +196,15 @@ function d1() {
   await Promise.all(waits);
   assert.strictEqual(sent.length, 1); assert.strictEqual(sent[0].url, 'https://fcm.googleapis.com/fcm/send/abc');
   assert.strictEqual(sent[0].body, undefined, 'empty push'); assert.match(sent[0].auth, /^vapid t=.+, k=/);
+  // one push service down: the devices after it are still told
+  const addSub = DB.raw.prepare('INSERT INTO push_subs (endpoint, user_id, created_at) VALUES (?, 1, ?)');
+  addSub.run('https://web.push.apple.com/b', now); addSub.run('https://fcm.googleapis.com/fcm/send/c', now);
+  sent.length = 0; waits.length = 0;
+  const logErr = console.error; console.error = () => {};
+  global.fetch = async (url) => { sent.push(url); if (url.includes('apple')) throw new Error('network'); return new Response('', { status: 201 }); };
+  await call('state', { method: 'PUT', bearer: t1, body: state, query: '?notify=1' }); await Promise.all(waits);
+  console.error = logErr;
+  assert.strictEqual(sent.length, 3, 'all three tried'); assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM push_subs').get().n, 3, 'none dropped');
   global.fetch = async () => new Response('', { status: 410 });
   waits.length = 0; await call('state', { method: 'PUT', bearer: t1, body: state, query: '?notify=1' }); await Promise.all(waits);
   assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM push_subs').get().n, 0, 'a device that unsubscribed is dropped');

@@ -101,6 +101,8 @@ function d1() {
   // discharge
   assert.strictEqual((await call(1, '/' + id, 'DELETE')).status, 200);
   assert.strictEqual((await call(1, '/' + id)).status, 404);
+  assert.strictEqual((await call(1, '/' + id, 'PUT', { label: 'Ali', data: snap, base: 5 })).status, 410, "another device's autosave does not bring it back");
+  assert.strictEqual((await call(1, '/' + id)).status, 404, 'still gone');
   assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM patient_history').get().n, 0, 'history goes with it');
   const events = DB.raw.prepare('SELECT event FROM audit').all().map(e => e.event.replace(/[0-9a-f]{32}/, 'ID'));
   for (const e of ['new patient ID', 'open patient ID', 'delete patient ID']) assert.ok(events.includes(e), 'audit: ' + e);
@@ -129,7 +131,7 @@ function d1() {
   // page side: the open patient gone from the account = discharged on another device when the account
   // saved it in the last 5 days, else the 5-day deletion (23-my-patients.js mpRefresh)
   const toasts = [], store = {}, served = { patients: [] };
-  const c = { JSON, Date, toasts, served, acctGet: () => ({}), showToast: (m) => toasts.push(m),
+  const c = { JSON, Date, toasts, served, serialState: null, acctGet: () => ({}), showToast: (m) => toasts.push(m),
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } } };
   vm.createContext(c);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8') +
@@ -145,6 +147,13 @@ function d1() {
   await c.refresh();
   assert.match(toasts.splice(0)[0], /deleted 5 days after its last save/, 'last saved 6 days ago: the 5-day deletion');
 
+  // discharged elsewhere while this page has unsaved typing: asked first; Cancel keeps it as a new patient
+  const asks = []; c.confirm = (m) => { asks.push(m); return false; };
+  store.ed_doc_draft = 'typed since'; store.ed_mp = JSON.stringify({ id, base: 3, sent: 'x', at: Date.now() });
+  await c.refresh();
+  assert.strictEqual(asks.length, 1); assert.strictEqual(store.ed_doc_draft, 'typed since', 'Cancel: nothing typed is lost');
+  assert.strictEqual(store.ed_mp, undefined, 'no longer the discharged patient'); assert.strictEqual(toasts.length, 0);
+
   // RN typed with a space or dash is still tracked; the field keeps what was typed
   const page = (api) => {
     const st = {}, calls = [], toasts = [], reloads = [], asked = [];
@@ -153,12 +162,20 @@ function d1() {
     vm.createContext(x);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8') +
       ';mpApi=async(p,m,b)=>{calls.push([p,m||"GET",b]);return serve(p,m,b);};mpReload=()=>{reloads.push(1);};mpRender=()=>{};mpRenderOld=()=>{};mpPush=async()=>{};' +
-      'this.api={mpLd,mpNew,mpKeep,state:mpState};', x);
+      'this.api={mpLd,mpNew,mpKeep,mpPageCleared,mpLetGo,state:mpState};', x);
     return { ...x.api, x, st };
   };
   const pg = page(async () => ({ patients: [] }));
   assert.strictEqual(pg.mpLd({ fields: { values: { patientHospitalID: 'ld 0012-3456' } } }), 'LD00123456');
   assert.strictEqual(pg.mpLd({ fields: { values: { patientHospitalID: 'RN 123/26' } } }), '', 'not an eHIS ID: not tracked');
+
+  // Start new patient / 12-hour expiry leave only the serial chart: the page is not that patient's any more
+  const sent = (o) => ({ id, base: 3, sent: JSON.stringify({ fields: null, note: '', serial: { cols: [] }, ...o }) });
+  assert.strictEqual(pg.mpPageCleared(sent({ note: 'Hx: fever' })), true, 'the last save had a note, the page has none');
+  assert.strictEqual(pg.mpPageCleared(sent({ fields: { values: {} } })), true, 'or fields');
+  assert.strictEqual(pg.mpPageCleared(sent({})), false, 'a patient with only a serial chart stays open');
+  pg.st.ed_doc_draft = 'Hx'; assert.strictEqual(pg.mpPageCleared(sent({ note: 'Hx: fever' })), false, 'note on the page'); delete pg.st.ed_doc_draft;
+  pg.st.ed_mp = JSON.stringify(sent({})); await pg.mpLetGo(); assert.strictEqual(pg.st.ed_mp, undefined, 'let go: the next save is a new patient');
 
   // + New patient while the open patient is not saved (offline): asks first, like opening a tab
   pg.st.ed_doc_fields = JSON.stringify({ data: { values: { patientName: 'Ali', patientHospitalID: 'LD00123456' } } });

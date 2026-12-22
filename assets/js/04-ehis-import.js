@@ -16,7 +16,7 @@ function applyEhisDemographics(text) {
   if (!text || !text.startsWith('EHIS-DEMO:')) return false;
   let d;
   try { d = JSON.parse(text.slice(10)); } catch (err) { showToast('eHIS data could not be read: ' + err.message, 5000); return true; }
-  fillEhisDemographics(d);
+  replaceFromEhis(d);
   return true;
 }
 
@@ -59,7 +59,7 @@ let ehisFetchActive = false;
 function getFromEhis() {
   // shortcut: "no helper" = not Windows, so a Windows PC without the helper still waits 45 s; add a helper ping if that bites
   if (!/Windows/.test(navigator.userAgent)) return ehisFromTracker();
-  return ehisRequest('get', document.getElementById('btnEhisPaste'), 'Get from eHIS', fillEhisDemographics);
+  return ehisRequest('get', document.getElementById('btnEhisPaste'), 'Get from eHIS', replaceFromEhis);
 }
 
 // Phones (no PC helper): the account's results-tracker PC reads eHIS's Patient Details for every tracked RN
@@ -107,25 +107,35 @@ function ehisTrackerFill() {
   }
 }
 
-// Front-page "Fill demographics" tile: Get from eHIS, but asks before another patient's name goes over a
-// page that already holds a note or findings (they would end up under the new name).
+// Front-page "Fill demographics" tile = Get from eHIS.
 function qaFillDemographics() {
   if (!/Windows/.test(navigator.userAgent)) {
     showToast('Fill demographics works on a work PC with the PC helper.', 4000);
     return;
   }
-  return ehisRequest('get', document.getElementById('qaFill'), 'Fill demographics', (d) => {
-    const val = (id) => (document.getElementById(id)?.value || '').trim();
-    const cur = { rn: val('patientHospitalID'), name: val('patientName') };
-    const content = !!val('docArea') ||
-      !!document.querySelector('#main-sections .main-section:not(#patient-demographic) .cb-summary.has-data');
-    if (content && ehisOtherPatient(cur, d) &&
-        !confirm(`Replace ${cur.name || 'the patient'} (${cur.rn || 'no RN'}) with ${d.name || '?'} (${d.hospitalId || 'no RN'})?\n\nThe note and cards on this page stay.`)) {
-      showToast('Kept ' + (cur.name || 'the patient on this page'), 2500);
-      return;
-    }
-    fillEhisDemographics(d);
-  });
+  return ehisRequest('get', document.getElementById('qaFill'), 'Fill demographics', replaceFromEhis);
+}
+
+// Every eHIS answer for this page (tile, Get from eHIS, Ctrl+V) goes through here: it asks before another
+// patient's name goes over a page that already holds a note or findings (they would end up under the new
+// name), and the patient being replaced keeps its own My patients tab and serial chart.
+async function replaceFromEhis(d) {
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  // a page with only a serial chart belongs to that chart's patient
+  const cur = { rn: val('patientHospitalID') || (serialState && serialState.rn) || '', name: val('patientName') };
+  const content = !!val('docArea') ||
+    !!document.querySelector('#main-sections .main-section:not(#patient-demographic) .cb-summary.has-data');
+  const other = ehisOtherPatient(cur, d);
+  if (other && content &&
+      !confirm(`Replace ${cur.name || 'the patient'} (${cur.rn || 'no RN'}) with ${d.name || '?'} (${d.hospitalId || 'no RN'})?\n\nThe note and cards on this page stay.`)) {
+    showToast('Kept ' + (cur.name || 'the patient on this page'), 2500);
+    return;
+  }
+  if (other && cur.rn) {
+    await mpLetGo();
+    if (serialState && serialStorageKey(serialState.rn) !== serialStorageKey(d.hospitalId)) serialState = null;
+  }
+  fillEhisDemographics(d);
 }
 
 // Is eHIS's patient a different one from the page's? The RN decides; without an RN on the page, the name.
@@ -175,7 +185,7 @@ async function ehisRequest(kind, btn, idleText, onData, onTimeout, suffix = '') 
       try { await navigator.clipboard.writeText(''); } catch (err) { /* the helper clears it after 60 s anyway */ }
       if (m[1] === 'ERR') showToast('eHIS: ' + d.error, 6000);
       else if (m[1] === ({ get: 'DEMO', labs: 'LABS', base: 'BASE', ver: 'VER', watch: 'WATCH' })[kind]) {
-        onData(d);
+        await onData(d);
         // After onData: its own toast ("Imported from eHIS..." / "N results added") would otherwise
         // replace the warning at once. VER: the PC helper page reports the version itself.
         if (m[1] !== 'VER' && m[1] !== 'WATCH') checkHelperVersionFromAnswer(d);

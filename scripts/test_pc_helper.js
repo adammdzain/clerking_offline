@@ -42,4 +42,21 @@ assert.strictEqual(ctx.other({ rn: 'LD123', name: 'A' }, { hospitalId: 'LD999', 
 assert.strictEqual(ctx.other({ rn: '', name: 'AHMAD' }, { hospitalId: 'LD1', name: 'ahmad' }), false, 'no RN on page: same name');
 assert.strictEqual(ctx.other({ rn: '', name: 'AHMAD' }, { hospitalId: 'LD1', name: 'SITI' }), true, 'no RN on page: other name');
 assert.strictEqual(ctx.other({ rn: '', name: '' }, { hospitalId: 'LD1', name: 'SITI' }), false, 'empty page: nothing to replace');
-console.log('pc-helper checks OK');
+// Get from eHIS (tile, card button, Ctrl+V): another patient over a page with a note is asked first
+(async () => {
+  const el = { docArea: { value: 'Hx: chest pain' }, patientHospitalID: { value: 'LD00000003' }, patientName: { value: 'ALI' } };
+  const did = [];
+  const c = { did, answer: false, asked: 0, window: { location: {} }, confirm: () => { c.asked++; return c.answer; }, showToast() {},
+    document: { addEventListener() {}, getElementById: id => el[id] || null, querySelector: () => null },
+    mpLetGo: async () => { did.push('let go'); }, serialStorageKey: rn => rn };
+  vm.createContext(c);
+  vm.runInContext('var serialState = { rn: "LD00000003" };' + ehis + ';fillEhisDemographics = (d) => did.push(d.name); this.paste = applyEhisDemographics;', c);
+  const paste = async (d) => { did.length = 0; assert.strictEqual(c.paste('EHIS-DEMO:' + JSON.stringify(d)), true); await new Promise(r => setImmediate(r)); return did.join(); };
+  const siti = { name: 'SITI', hospitalId: 'LD00000099' };
+  assert.strictEqual(await paste(siti), '', 'No: nothing filled'); assert.strictEqual(c.asked, 1); assert.ok(c.serialState);
+  c.answer = true;
+  assert.strictEqual(await paste(siti), 'let go,SITI', "Yes: the old patient's tab is kept first"); assert.strictEqual(c.serialState, null, 'and its serial chart does not follow');
+  c.asked = 0;
+  assert.strictEqual(await paste({ name: 'ALI BIN ABU', hospitalId: 'LD 00000003' }), 'ALI BIN ABU', 'same RN: filled at once'); assert.strictEqual(c.asked, 0);
+  console.log('pc-helper checks OK');
+})().catch(err => { console.error(err); process.exit(1); });

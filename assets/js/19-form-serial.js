@@ -535,7 +535,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function getSerialFormData() {
   const s = serialState || newSerialState();
-  return { name: s.name, rn: s.rn, ic: s.ic, base: { ...(s.base || {}) }, cols: s.cols.map(c => ({ date: c.date, time: c.time, cells: { ...c.cells } })) };
+  // patientName + patientHospitalID name the PDF file, as in the other forms (getSafeFilename)
+  return { patientName: s.name, patientHospitalID: s.rn, name: s.name, rn: s.rn, ic: s.ic, base: { ...(s.base || {}) }, cols: s.cols.map(c => ({ date: c.date, time: c.time, cells: { ...c.cells } })) };
 }
 
 async function generateSerialPdfBlob(data) {

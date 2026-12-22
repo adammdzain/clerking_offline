@@ -4,6 +4,7 @@
 //   PUT    /api/patients/<id>     { label, ld, data, base } -> { version, conflict }
 //          base = the version this device started from. If the server has moved on (another
 //          device saved), this save still wins and the replaced version goes to patient_history.
+//          410 when base > 0 but the patient is gone (discharged): a save never brings it back
 //   DELETE /api/patients/<id>     (discharge: the patient and its history are gone)
 //   GET    /api/patients/<id>/history        -> { versions: [{ hid, version, savedAt, device, note }] } (note = first 120 chars)
 //   GET    /api/patients/<id>/history/<hid>  -> { hid, version, savedAt, device, data }
@@ -75,6 +76,7 @@ export async function onRequest({ request, env, params }) {
       // This doctor's own copy past 5 days (not yet deleted) goes now; this save starts it again.
       const old = await env.DB.prepare('SELECT user_id FROM patients WHERE id = ?').bind(id).first();
       if (old && old.user_id !== s.userId) return json({ error: 'not found' }, 404);
+      if (!old && Number(body.base) > 0) return json({ error: 'this patient was discharged' }, 410);
       if (old) {
         await env.DB.prepare('DELETE FROM patient_history WHERE patient_id = ?').bind(id).run();
         await env.DB.prepare('DELETE FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).run();

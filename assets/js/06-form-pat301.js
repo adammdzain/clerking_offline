@@ -103,7 +103,8 @@ function togglePat301LainChip(btn) {
 }
 
 function getPat301FormData() {
-  const isBayar = document.getElementById('pat301_bayar_bayar')?.checked;
+  // 'bayar', 'percuma', or '' when not chosen (left blank on the form, with a warning)
+  const bayar = document.querySelector('input[name="pat301_bayar"]:checked')?.value || '';
 
   // Butiran Penting: 'ya', 'tidak', or '' when unanswered (left blank on the form)
   const bpAnswer = key => {
@@ -157,7 +158,7 @@ function getPat301FormData() {
     tarikhMasuk: document.getElementById('pat301_tarikhMasuk')?.value.trim() || '',
     pekerjaan: document.getElementById('pat301_pekerjaan')?.value.trim() || '',
     tarafPerkahwinan: document.getElementById('pat301_tarafPerkahwinan')?.value.trim() || '',
-    bayar: isBayar,
+    bayar,
     noLaporanDahulu: document.getElementById('pat301_noLaporanDahulu')?.value.trim() || '',
     ringkasanKlinikal: document.getElementById('pat301_ringkasanKlinikal')?.value.trim() || '',
     diagnosis: document.getElementById('pat301_diagnosis')?.value.trim() || '',
@@ -259,11 +260,9 @@ async function generatePat301PdfBlob(data) {
   drawText(data.tarikhMasuk || '', 25, 196, 8.5);
   drawText(data.pekerjaan || '', 215, 190, 8.5);
   drawText(data.tarafPerkahwinan || '', 348, 195, 8);
-  if (data.bayar) {
-    drawCheck(485, 181.5);
-  } else {
-    drawCheck(485, 199); // Percuma
-  }
+  if (data.bayar === 'bayar') drawCheck(485, 181.5);
+  else if (data.bayar === 'percuma') drawCheck(485, 199);
+  else warnings.push('11. Kategori Bayaran is not chosen: tick Percuma or Bayar.');
 
   // 12. No Laporan Dahulu
   drawText(data.noLaporanDahulu || '', 130, 220, 8.5);
@@ -425,6 +424,11 @@ function openPat301Modal() {
   let drugHist = meds;
   if (allergy) {
     drugHist = drugHist ? `Allergy: ${allergy}. ${drugHist}` : `Allergy: ${allergy}`;
+  }
+
+  // Another patient than the form last held: their payment category must be chosen again
+  if (document.getElementById('pat301_patientHospitalID').value.trim() !== rn || document.getElementById('pat301_patientName').value.trim() !== name) {
+    document.querySelectorAll('input[name="pat301_bayar"]').forEach(r => { r.checked = false; });
   }
 
   // Populate Modal Fields
