@@ -106,10 +106,10 @@ def build_helper_zip():
         for n in sorted(set(re.findall(r'"([^"]+)"', m.group(1))) - per_pc):
             with open(os.path.join(HELPER_DIR, n), "rb") as src:
                 fh.write(hashlib.sha1(src.read()).hexdigest() + "  " + n + "\n")
-    # SSH setup for a new work PC (install.bat fetches the 33 MB Bitvise installer itself: Pages caps files at 25 MiB)
+    # SSH setup and repair for a work PC (ssh-setup.ps1 fetches the 33 MB Bitvise installer itself: Pages caps files at 25 MiB)
     ssh_dir = os.path.join(ROOT, "bitvise-setup")
     ssh_out = os.path.join(DIST, "downloads", "eddoc-pc-ssh-setup.zip")
-    subprocess.run(["zip", "-q", "-j", "-X", "-D", "-P", password, ssh_out] + [os.path.join(ssh_dir, n) for n in ("install.bat", "bss-settings.wst")], check=True)
+    subprocess.run(["zip", "-q", "-j", "-X", "-D", "-P", password, ssh_out] + [os.path.join(ssh_dir, n) for n in ("install.bat", "ssh-setup.ps1")], check=True)
     return f"{HELPER_ZIP} ({len(names)} files, helper {ps_ver}) + downloads/eddoc-pc-ssh-setup.zip"
 
 
