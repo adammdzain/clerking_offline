@@ -5,6 +5,7 @@ Usage: python3 scripts/build_dist.py
 Deploy the dist/ folder, not the repo root, so .git/, tools/, docs/ and
 unnecessary_files/ are never published.
 """
+import hashlib
 import os
 import shutil
 import sys
@@ -98,6 +99,13 @@ def build_helper_zip():
     # the installed helper's order picker reads this to offer an update
     with open(os.path.join(DIST, "downloads", "pc-helper-version.txt"), "w", encoding="ascii") as fh:
         fh.write(ps_ver + "\n")
+    # the Full check compares a PC's helper files with these. Not the files a PC edits or rebuilds itself.
+    per_pc = {"ehis-catalog.txt", "ehis-order-sets.txt", "ehis-tto-sets.txt"}
+    with open(os.path.join(DIST, "downloads", "pc-helper-files.txt"), "w", encoding="ascii") as fh:
+        fh.write(ps_ver + "\n")
+        for n in sorted(set(re.findall(r'"([^"]+)"', m.group(1))) - per_pc):
+            with open(os.path.join(HELPER_DIR, n), "rb") as src:
+                fh.write(hashlib.sha1(src.read()).hexdigest() + "  " + n + "\n")
     # SSH setup for a new work PC (install.bat fetches the 33 MB Bitvise installer itself: Pages caps files at 25 MiB)
     ssh_dir = os.path.join(ROOT, "bitvise-setup")
     ssh_out = os.path.join(DIST, "downloads", "eddoc-pc-ssh-setup.zip")

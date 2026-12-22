@@ -58,5 +58,21 @@ assert.strictEqual(ctx.other({ rn: '', name: '' }, { hospitalId: 'LD1', name: 'S
   assert.strictEqual(await paste(siti), 'let go,SITI', "Yes: the old patient's tab is kept first"); assert.strictEqual(c.serialState, null, 'and its serial chart does not follow');
   c.asked = 0;
   assert.strictEqual(await paste({ name: 'ALI BIN ABU', hospitalId: 'LD 00000003' }), 'ALI BIN ABU', 'same RN: filled at once'); assert.strictEqual(c.asked, 0);
+  // Full check: the link the helper gets, and what this page says when it answers or stays silent
+  let clip = '', state = '';
+  const f = { window: { location: {}, addEventListener() {}, removeEventListener() {} }, crypto: require('crypto').webcrypto, Date, setTimeout: (fn) => setImmediate(fn), showToast() {},
+    navigator: { userAgent: 'Windows', clipboard: { readText: async () => clip, writeText: async (t) => { clip = t; } } },
+    document: { addEventListener() {}, hasFocus: () => true, getElementById: (id) => id === 'pcHelperStatus' ? { style: {}, set textContent(v) { state = v; } } : null } };
+  vm.createContext(f);
+  vm.runInContext(ehis + fs.readFileSync(__dirname + '/../assets/js/20-pc-helper.js', 'utf8') + ';this.full=fullCheckPc;this.V=EHIS_HELPER_VERSION;', f);
+  const run = f.full(); await new Promise(r => setImmediate(r));
+  const link = /^eddoc-ehis:\/\/check\/([0-9a-f]{16})$/.exec(f.window.location.href);
+  assert.ok(link, 'full check link: ' + f.window.location.href);
+  clip = 'EHIS-CHECK:' + JSON.stringify({ nonce: link[1], helper: f.V });
+  await run;
+  assert.ok(state.startsWith('This PC answered'), state); assert.strictEqual(clip, '', 'answer taken off the clipboard: the helper waits for this');
+  let now = 0; f.Date = { now: () => (now += 5000) };   // an old helper never answers
+  await f.full(); assert.ok(state.startsWith('This PC did not answer'), state);
+  assert.ok(fs.readFileSync(__dirname + '/../assets/js/00-events.js', 'utf8').includes("'fullCheckPc'"), 'button handler allowed');
   console.log('pc-helper checks OK');
 })().catch(err => { console.error(err); process.exit(1); });

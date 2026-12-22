@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.12.22.2';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.12.22.3';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';
@@ -30,6 +30,15 @@ function checkPcHelper() {
     if (d.version === EHIS_HELPER_VERSION) setPcHelperStatus(`Installed and up to date (version ${d.version}).`, true);
     else setPcHelperStatus(`Installed, but version ${d.version || '?'} is not the current ${EHIS_HELPER_VERSION}. Download the installer above, extract it and double-click Setup, then Update.`, false);
   }, () => setPcHelperStatus(`Not installed, or older than version ${EHIS_HELPER_VERSION} (older ones cannot answer). Download the installer above, extract it and double-click Setup.`, false));
+}
+
+// Full check: the helper answers here first (which proves the link and the clipboard), then opens its own window
+// with the tests and the result. Its results never come to this page.
+function fullCheckPc() {
+  setPcHelperStatus('Asking this PC...', false);
+  return ehisRequest('check', document.getElementById('btnPcFullCheck'), 'Full check',
+    () => setPcHelperStatus('This PC answered. The Full check window is opening: press Start there.', true),
+    () => setPcHelperStatus(`This PC did not answer. The PC helper is not installed, is older than version ${EHIS_HELPER_VERSION}, or Chrome was not allowed to open it or read the clipboard. Install or update it with the steps above, then try again.`, false));
 }
 
 // eHIS menu (header). Nothing comes back to the page for either: the PC helper runs the

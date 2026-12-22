@@ -148,12 +148,13 @@ function ehisOtherPatient(cur, d) {
 }
 
 // kind 'get' answers EHIS-DEMO (demographics), 'labs' EHIS-LABS (Serial Chart), 'ver' EHIS-VER (helper version),
+// 'check' EHIS-CHECK (Full check: the helper answers, then opens its own window),
 // 'watch' EHIS-WATCH (Results tracker setup; suffix = '/<key>' or '/off' after the nonce)
 async function ehisRequest(kind, btn, idleText, onData, onTimeout, suffix = '') {
   if (ehisFetchActive) return;
   ehisFetchActive = true;
   const label = btn && btn.querySelector('span');
-  if (label) label.textContent = kind === 'ver' ? 'Checking...' : kind === 'watch' ? 'Asking this PC...' : 'Getting from eHIS...';
+  if (label) label.textContent = kind === 'ver' || kind === 'check' ? 'Checking...' : kind === 'watch' ? 'Asking this PC...' : 'Getting from eHIS...';
   // Ask for clipboard access now, while the click still counts as the user's gesture:
   // Chrome only shows its one-time permission question then, not during the polling.
   try { await navigator.clipboard.readText(); } catch (err) { /* denied or unfocused: polling reports it */ }
@@ -178,7 +179,7 @@ async function ehisRequest(kind, btn, idleText, onData, onTimeout, suffix = '') 
         }
         continue;
       }
-      const m = /^EHIS-(DEMO|LABS|BASE|VER|WATCH|ERR):(.*)$/s.exec(text || '');
+      const m = /^EHIS-(DEMO|LABS|BASE|VER|CHECK|WATCH|ERR):(.*)$/s.exec(text || '');
       if (!m) continue;
       let d;
       try { d = JSON.parse(m[2]); } catch (err) { continue; }
@@ -186,7 +187,7 @@ async function ehisRequest(kind, btn, idleText, onData, onTimeout, suffix = '') 
       done = true;
       try { await navigator.clipboard.writeText(''); } catch (err) { /* the helper clears it after 60 s anyway */ }
       if (m[1] === 'ERR') showToast('eHIS: ' + d.error, 6000);
-      else if (m[1] === ({ get: 'DEMO', labs: 'LABS', base: 'BASE', ver: 'VER', watch: 'WATCH' })[kind]) {
+      else if (m[1] === ({ get: 'DEMO', labs: 'LABS', base: 'BASE', ver: 'VER', check: 'CHECK', watch: 'WATCH' })[kind]) {
         await onData(d);
         // After onData: its own toast ("Imported from eHIS..." / "N results added") would otherwise
         // replace the warning at once. VER: the PC helper page reports the version itself.

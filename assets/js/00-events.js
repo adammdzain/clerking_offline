@@ -40,7 +40,7 @@
     'qaFillDemographics',
     'openOrShareSerialPdf', 'openSerialModal', 'printSerialPdf', 'refreshSerialPreview',
     'openEdFormsModal', 'closeEdFormsModal', 'printEdForm',
-    'toggleSerialMobileView', 'openEhis', 'orderBloods', 'orderTto', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'openPcHelperSetup',
+    'toggleSerialMobileView', 'openEhis', 'orderBloods', 'orderTto', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'fullCheckPc', 'openPcHelperSetup',
     'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle',
     'openAccountModal', 'closeAccountModal', 'acctSignIn', 'acctSignOut', 'acctSignOutAll', 'acctStopTracker',
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
