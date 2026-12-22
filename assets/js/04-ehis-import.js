@@ -32,6 +32,8 @@ function fillEhisDemographics(d) {
   const g = document.getElementById('patientGender');
   if (g) { g.value = ''; delete g.dataset.fromIc; g.dispatchEvent(new Event('input', { bubbles: true })); }   // a new patient: drop the previous one's gender
   set('patientID', d.nric || d.altId);   // an IC fills age + gender itself (handleICInput)
+  const old = document.getElementById('icBorn1900');
+  if (old && /^\s*1\d\d\s*Y/i.test(d.age || '') && !old.closest('.ic-century').hidden) { old.checked = true; handleICInput(); }   // eHIS knows the year
   if (!calculateAgeFromIC(d.nric || d.altId)) {
     const part = u => ((d.age || '').match(new RegExp('(\\d+)\\s*' + u, 'i')) || [])[1] || '';
     ['ageYears', 'ageMonths', 'ageDays', 'ageHours'].forEach(id => {

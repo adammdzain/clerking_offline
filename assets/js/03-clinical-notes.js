@@ -69,10 +69,26 @@ function dobFromIC(icString) {
     birthYear -= 100;
     dob = new Date(birthYear, mm - 1, dd);
   }
+  // "Born 1925, not 2025" ticked for this very IC
+  const old = document.getElementById('icBorn1900');
+  if (old && old.checked && old.dataset.ic === clean && birthYear >= 2000) dob = new Date(birthYear - 100, mm - 1, dd);
 
   // Verify date validity (guards against rollover like Feb 31 -> March)
   if (dob.getMonth() !== mm - 1 || dob.getDate() !== dd) return null;
   return dob;
+}
+
+// The IC holds only two digits of the year, so a child's IC can also be that of someone aged 100-110.
+// Then a tick box under the age offers the older year (read by dobFromIC); a different IC unticks it.
+function icBornSync() {
+  const box = document.getElementById('icBorn1900');
+  if (!box) return;
+  const ic = document.getElementById('patientID')?.value || '', clean = ic.replace(/\D/g, '');
+  if (box.dataset.ic !== clean) { box.checked = false; box.dataset.ic = clean; }
+  const dob = dobFromIC(ic), year = dob ? dob.getFullYear() % 100 : 0, age = new Date().getFullYear() - 1900 - year;
+  const either = !!dob && (box.checked || dob.getFullYear() >= 2000) && age >= 100 && age <= 110;
+  box.closest('.ic-century').hidden = !either;
+  if (either) document.getElementById('icBorn1900Text').textContent = `Born ${1900 + year}, not ${2000 + year}`;
 }
 
 function calculateAgeFromIC(icString) {
@@ -114,6 +130,7 @@ function calculateAgeFromIC(icString) {
 function handleICInput() {
   const icInput = document.getElementById('patientID');
   if (!icInput) return;
+  icBornSync();
   const res = calculateAgeFromIC(icInput.value);
   const ageFields = AGE_FIELD_IDS.map(id => document.getElementById(id)).filter(Boolean);
   if (res) {
@@ -146,7 +163,7 @@ function handleICInput() {
 
 ['input', 'change'].forEach(type => {
   document.addEventListener(type, e => {
-    if (e.target.id === 'patientID') handleICInput();
+    if (e.target.id === 'patientID' || e.target.id === 'icBorn1900') handleICInput();
   });
 });
 
@@ -784,6 +801,10 @@ function renderAgeField(container, field) {
     cell.append(label, input);
     grid.appendChild(cell);
   });
+  const century = document.createElement('div');   // see icBornSync
+  century.className = 'ic-century';
+  century.hidden = true;
+  century.innerHTML = '<label><input type="checkbox" id="icBorn1900" data-skip-export="true"> <span id="icBorn1900Text"></span></label>';
 
   const label = document.createElement('label');
   label.htmlFor = field.id;
@@ -795,7 +816,18 @@ function renderAgeField(container, field) {
   output.readOnly = true;
   output.autocomplete = 'off';
   output.spellcheck = false;
-  container.append(heading, grid, label, output);
+  container.append(heading, grid, century, label, output);
+}
+
+// Adult doses on the chips ("IV Tramal 50mg"; not "10cc/kg"): the field warns while the patient is under 12.
+const ADULT_DOSE = /\d\s*(mg|mcg|g|cc|ml|iu|units?)\b(?!\s*\/)/i, CHILD_UNDER = 12;
+function patientIsChild() {   // false while no age is entered
+  const age = AGE_FIELD_IDS.map(id => document.getElementById(id)?.value || '');
+  return age.some(v => v !== '') && (parseInt(age[0], 10) || 0) < CHILD_UNDER;
+}
+function refreshChildWarnings() {
+  const child = patientIsChild();
+  document.querySelectorAll('.child-dose').forEach(el => { el.hidden = !child; });
 }
 
 function renderPlainField(container, field) {
@@ -805,6 +837,13 @@ function renderPlainField(container, field) {
   container.appendChild(label);
 
   if (field.chips && field.chips.length) {
+    if (field.chips.some(chip => ADULT_DOSE.test(chipOutput(chip)))) {
+      const warn = document.createElement('p');
+      warn.className = 'child-dose';
+      warn.hidden = true;
+      warn.textContent = `Patient is under ${CHILD_UNDER}: the doses on these buttons are adult doses. Work out the child's dose.`;
+      container.appendChild(warn);
+    }
     const chipWrap = document.createElement('div');
     chipWrap.className = 'chip-container';
     chipWrap.dataset.target = field.id;
@@ -1313,6 +1352,7 @@ function clearSectionNow(sectionId) {
     }
 
     if (sectionId === 'demographic-section') {
+      icBornSync();
       updateAge();
       const gender = document.getElementById('patientGender');
       if (gender) delete gender.dataset.fromIc;
@@ -1365,11 +1405,11 @@ function copyNotes() {
     return;
   }
   navigator.clipboard.writeText(area.value).then(() => {
-    showToast('Copied to clipboard!');
+    toastWithMissing('Copied to clipboard!');
   }).catch(() => {
     area.select();
     document.execCommand('copy');
-    showToast('Copied to clipboard!');
+    toastWithMissing('Copied to clipboard!');
   });
 }
 
@@ -1390,7 +1430,7 @@ function downloadNotes() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   }, 1500);
-  showToast('Notes downloaded!');
+  toastWithMissing('Notes downloaded!');
 }
 
 // One timer for the one toast: an earlier short toast must not hide a later long one

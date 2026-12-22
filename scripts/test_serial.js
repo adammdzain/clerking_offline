@@ -85,21 +85,21 @@ assert.strictEqual(typed.find(c => c.time === '05:00').cells.ALBGLO, '40/30');
 
 // GEMweb blood gases: ID match on digits, venous/arterial, one gas stays in one column
 const gas = [
-  { at: '2026-11-25T06:10', src: 'VENOUS', pid: 'LD361234', name: 'TEST A', v: { PH: '7.35', PCO2: '44', PO2: '42', 'HCO3-(C)': '24.3', GLU: '7.1', LAC: '0.9' } },
-  { at: '2026-11-25T09:30', src: 'ARTERIAL', pid: '361234', name: 'TEST A', v: { PH: '7.21', PCO2: '30', LAC: '4.2' } },
-  { at: '2026-11-25T09:40', src: 'VENOUS', pid: 'LD00361235', name: 'OTHER', v: { PH: '7.40' } },      // other patient
+  { at: '2026-11-25T06:10', src: 'VENOUS', pid: 'LD123456', name: 'TEST A', v: { PH: '7.35', PCO2: '44', PO2: '42', 'HCO3-(C)': '24.3', GLU: '7.1', LAC: '0.9' } },
+  { at: '2026-11-25T09:30', src: 'ARTERIAL', pid: '123456', name: 'TEST A', v: { PH: '7.21', PCO2: '30', LAC: '4.2' } },
+  { at: '2026-11-25T09:40', src: 'VENOUS', pid: 'LD00123457', name: 'OTHER', v: { PH: '7.40' } },      // other patient
   { at: '2026-11-25T09:45', src: 'VENOUS', pid: '1012345678', name: 'X', v: { PH: '7.40' } },        // unmatched lab number
   { at: '2026-11-25T09:50', src: 'VENOUS', pid: null, name: '', v: { PH: '7.40' } },                // blank ID
-  { at: 'bad', src: 'VENOUS', pid: 'LD00361234', v: { PH: '7.0' } }                                    // malformed time
+  { at: 'bad', src: 'VENOUS', pid: 'LD00123456', v: { PH: '7.0' } }                                    // malformed time
 ];
-const g = parseGemGases(gas, 'LD00361234');
+const g = parseGemGases(gas, 'LD00123456');
 assert.strictEqual(g.count, 2);
-assert.strictEqual(g.who.join(';'), 'LD361234 TEST A;361234 TEST A');
+assert.strictEqual(g.who.join(';'), 'LD123456 TEST A;123456 TEST A');
 assert.strictEqual(parseGemGases(gas, '').count, 0, 'no RN: no gases');
 const gAcc = [{ at: '2026-12-06T13:12', src: 'VENOUS', pid: '1026190001', name: 'A B', v: { PH: '7.30' } }];
-assert.strictEqual(parseGemGases(gAcc, 'LD00236744').count, 0, 'a specimen number that is not this patient\'s: dropped');
-assert.strictEqual(parseGemGases(gAcc, 'LD00236744', ['1026190001']).count, 1, 'gas keyed with this patient\'s VBG order label (seen live)');
-assert.strictEqual(parseGemGases(undefined, 'LD00361234').count, 0);
+assert.strictEqual(parseGemGases(gAcc, 'LD00000013').count, 0, 'a specimen number that is not this patient\'s: dropped');
+assert.strictEqual(parseGemGases(gAcc, 'LD00000013', ['1026190001']).count, 1, 'gas keyed with this patient\'s VBG order label (seen live)');
+assert.strictEqual(parseGemGases(undefined, 'LD00123456').count, 0);
 const gcols = [{ at: '2026-11-25T04:39', date: '25/11/2026', time: '04:39', cells: { HB: '14.5' }, src: { HB: '2026-11-25T04:39' } }];
 m = mergeSerialResults(gcols, g.results);
 assert.strictEqual(m.added, 7 + 4);
@@ -110,8 +110,8 @@ assert.strictEqual(gcols[0].cells.LAC, '0.9', 'the ABG lactate stays with its ow
 m = mergeSerialResults(gcols, g.results);
 assert.strictEqual([m.added, m.skipped].join(), '0,11', 're-import skipped');
 // grouping: a later gas with a test the first lacked still goes whole into its own column
-const g2 = parseGemGases([{ at: '2026-11-25T06:10', src: 'VENOUS', pid: 'LD361234', v: { PH: '7.35' } },
-  { at: '2026-11-25T08:00', src: 'VENOUS', pid: 'LD361234', v: { PH: '7.30', LAC: '3.1' } }], 'LD00361234');
+const g2 = parseGemGases([{ at: '2026-11-25T06:10', src: 'VENOUS', pid: 'LD123456', v: { PH: '7.35' } },
+  { at: '2026-11-25T08:00', src: 'VENOUS', pid: 'LD123456', v: { PH: '7.30', LAC: '3.1' } }], 'LD00123456');
 const c2 = [];
 mergeSerialResults(c2, g2.results);
 assert.strictEqual(c2.length, 2);

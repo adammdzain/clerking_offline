@@ -238,8 +238,19 @@ function d1() {
   assert.deepStrictEqual((await J(await call('who', { bearer: t3 }))).body, { name: 'Dr A', account: 'a@x' });
   assert.strictEqual((await call('who', { bearer: 'B'.repeat(43) })).status, 401);
   DB.raw.prepare("INSERT INTO users (id, email, name, created_at) VALUES (3, 'user:siti', 'Dr Siti', ?)").run(now);
+  DB.raw.prepare("INSERT INTO logins (username, user_id, pw, must_change, created_at) VALUES ('siti', 3, 'x', 0, ?)").run(now);
   DB.raw.prepare("INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, 3, ?)").run(await S.sha256('C'.repeat(43)), now);
   assert.strictEqual((await J(await call('who', { bearer: 'C'.repeat(43) }))).body.account, 'ID siti', 'ID accounts by their ID');
+  // the account is removed: its linked PC is refused at its next request, and stays unlinked
+  DB.raw.prepare("DELETE FROM logins WHERE username = 'siti'").run();
+  assert.strictEqual((await call('list', { bearer: 'C'.repeat(43) })).status, 401, 'ID removed by the admin: its PC gets no patient list');
+  DB.raw.prepare('INSERT INTO watchers (token_hash, user_id, created_at) VALUES (?, 2, ?)').run(await S.sha256('D'.repeat(43)), now);
+  assert.strictEqual((await call('list', { bearer: 'D'.repeat(43) })).status, 200);
+  env.ALLOWED_EMAILS = 'a@x';
+  assert.strictEqual((await call('list', { bearer: 'D'.repeat(43) })).status, 401, 'Google account taken off the list: same');
+  assert.strictEqual((await call('state', { method: 'PUT', bearer: 'D'.repeat(43), body: state })).status, 401);
+  env.ALLOWED_EMAILS = 'a@x, b@x';
+  assert.strictEqual((await call('list', { bearer: 'D'.repeat(43) })).status, 401, 'allowed again: the PC has to be linked again');
 
   // the link ends 30 days after linking, or after 7 days without a check
   const p1 = await J(await call('pc', { uid: 1 }));
@@ -283,12 +294,12 @@ function d1() {
     el.patientHospitalID.value = 'ld 0012-3456';
     c.next = [null]; await api.getFromEhis(); assert.match(last(), /No results-tracker PC/); assert.strictEqual(api.waiting(), '');
     // already read: fills at once, with the RN cleaned up
-    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'LHDC0401', items: { LD00123456: { label: 'x', name: 'ALI BIN ABU', demo, ev: [] } } }];
+    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'PC-ONE', items: { LD00123456: { label: 'x', name: 'ALI BIN ABU', demo, ev: [] } } }];
     await api.getFromEhis();
     assert.strictEqual(c.filled.length, 1); assert.strictEqual(c.filled[0].name, 'ALI BIN ABU'); assert.strictEqual(c.filled[0].hospitalId, 'LD00123456'); assert.strictEqual(c.filled[0].nric, demo.nric);
     // not read yet: waits, then fills on the refresh that brings it
-    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'LHDC0401', items: {} }];
-    await api.getFromEhis(); assert.match(last(), /LHDC0401, last check \d\d:\d\d/); assert.strictEqual(api.waiting(), 'LD00123456'); assert.strictEqual(c.filled.length, 1);
+    c.next = [{ at: '2026-12-14T21:42:02+08:00', pc: 'PC-ONE', items: {} }];
+    await api.getFromEhis(); assert.match(last(), /PC-ONE, last check \d\d:\d\d/); assert.strictEqual(api.waiting(), 'LD00123456'); assert.strictEqual(c.filled.length, 1);
     c.next = [{ items: { LD00123456: { name: 'ALI BIN ABU', demo, ev: [] } } }]; await vm.runInContext('rwRefresh()', c);
     assert.strictEqual(c.filled.length, 2); assert.strictEqual(api.waiting(), '');
     // the page moved to another patient meanwhile: nothing fills

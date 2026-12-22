@@ -19,12 +19,12 @@ ctx.document.getElementById = (id) => id === 'toast' ? { textContent: 'Imported 
 ctx.chk({});
 assert.ok(toasts[2].startsWith('Imported from eHIS: A (B). The PC helper'), 'import message kept: ' + toasts[2]);
 // Order bloods passes the eHIS patient ID only when it looks like one
-ctx.document.getElementById = () => ({ value: ' ld00368324 ' }); vm.runInContext('orderBloods()', ctx);
-assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order/LD00368324');
+ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); vm.runInContext('orderBloods()', ctx);
+assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order/LD00000011');
 ctx.document.getElementById = () => ({ value: 'RN 12/26' }); vm.runInContext('orderBloods()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
-ctx.document.getElementById = () => ({ value: ' ld00232737 ' }); vm.runInContext('orderTto()', ctx);
-assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto/LD00232737');
+ctx.document.getElementById = () => ({ value: ' ld00000012 ' }); vm.runInContext('orderTto()', ctx);
+assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto/LD00000012');
 ctx.document.getElementById = () => ({ value: '' }); vm.runInContext('orderTto()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto');
 // Plan numbering: "1. " is stripped, a leading decimal dose is not (0.9% must not become 9%)

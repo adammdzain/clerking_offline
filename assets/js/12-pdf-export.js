@@ -346,9 +346,9 @@ async function downloadNotesPdf() {
     a.click();
     setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
     if (unprintable.size) {
-      showToast(`PDF downloaded, but these show as "?": ${[...unprintable].join(' ')}`, 7000);
+      showToast(`PDF downloaded, but these show as "?": ${[...unprintable].join(' ')}` + cbMissingText(), 7000);
     } else {
-      showToast('PDF downloaded!');
+      toastWithMissing('PDF downloaded!');
     }
   } catch (err) {
     console.error(err);

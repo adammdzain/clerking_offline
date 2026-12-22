@@ -12,7 +12,7 @@
 //   GET    /api/watch/who    -> { name, account }  whose link this is: the helper asks the doctor before saving it
 //   GET    /api/watch/list   -> { items: [{ ld, label }] }  = My patients tabs with an eHIS ID
 //   PUT    /api/watch/state[?notify=1]  { at, pc, err, new, items }
-import { json, getSession, sha256, audit, deviceName, randomToken, purgeOld, KEEP_MS } from '../../../lib/session.js';
+import { json, getSession, accountAllowed, sha256, audit, deviceName, randomToken, purgeOld, KEEP_MS } from '../../../lib/session.js';
 import { vapidKeys, notifyUser, PUSH_HOSTS } from '../../../lib/push.js';
 
 const MAX_STATE = 2000000;
@@ -38,8 +38,13 @@ async function watcher(request, env, now, route) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
   const hash = await sha256(m[1]);
-  const row = await env.DB.prepare('SELECT user_id, created_at, last_seen FROM watchers WHERE token_hash = ?').bind(hash).first();
+  const row = await env.DB.prepare('SELECT w.user_id, w.created_at, w.last_seen, u.email, l.username FROM watchers w JOIN users u ON u.id = w.user_id LEFT JOIN logins l ON l.user_id = u.id WHERE w.token_hash = ?').bind(hash).first();
   if (!row || linkOver(row, now)) return null;
+  if (!accountAllowed(env, row)) {   // the account was removed: its PC stops too, not only its devices
+    await env.DB.prepare('DELETE FROM watchers WHERE user_id = ?').bind(row.user_id).run();
+    await audit(env, row.user_id, 'results tracker: PC unlinked, account no longer allowed', 'server');
+    return null;
+  }
   if (route !== 'who') {   // who = the helper asking the doctor before it keeps the link: not a check
     await env.DB.prepare('UPDATE watchers SET last_seen = ? WHERE token_hash = ?').bind(now, hash).run();
     // this PC's first check: the account's previous PC stops (one PC per doctor)

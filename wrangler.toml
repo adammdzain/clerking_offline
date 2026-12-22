@@ -11,3 +11,12 @@ binding = "DB"
 database_name = "eddoc"
 database_id = "6ce67b93-850f-4db9-bfea-622adeb85736"
 migrations_dir = "migrations"
+
+# Previews (any --branch other than main) use their own database, so testing never touches real patients.
+# It starts empty: sign in with an allowed Google account. A new migration goes to BOTH databases:
+# `wrangler d1 migrations apply eddoc-test --remote --env preview`.
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "eddoc-test"
+database_id = "06b8d531-f23f-4ab1-b621-1a66a801e2fc"
+migrations_dir = "migrations"

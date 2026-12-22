@@ -881,6 +881,7 @@ function warnFormatClash() {
 function writeDemographicsSection() {
   const match = findTemplateSubmenu('demographic-section');
   if (!match) return null;
+  cbMarkInserted('patient-demographic');
   return appendSection(submenuNoteHeader(match.category, match.submenu), collectTemplateParts(match.submenu));
 }
 
@@ -906,6 +907,9 @@ function writeTraumaDocument() {
   const a = appendSection('Primary Survey', primary);
   const b = appendSection('Secondary Survey', secondary);
   writeImpressionSection();
+  // the surveys have no place for these two, so with either filled History is not fully in the note
+  const left = ['historyImmunization', 'historyBirth'].some(id => document.getElementById(id)?.value.trim());
+  cbMarkInserted('Trauma', 'vital-signs', 'impression-plan', ...(left ? [] : ['medical-history']));
   return a === 'updated' || b === 'updated' ? 'updated' : (a || b);
 }
 

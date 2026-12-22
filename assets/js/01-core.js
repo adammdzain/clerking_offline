@@ -182,8 +182,14 @@ function openModalA11y(modal) {
   if (!modal) return;
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
+  const title = modal.querySelector('h2');
+  if (title && !modal.hasAttribute('aria-labelledby')) {   // the window's name for screen readers
+    title.id = title.id || modal.id + 'Title';
+    modal.setAttribute('aria-labelledby', title.id);
+  }
   _modalFocusStack.push({ modal, trigger: document.activeElement });
-  const target = modal.querySelector('input:not([type="hidden"]), select, textarea') || getModalFocusables(modal)[0];
+  const visible = getModalFocusables(modal);   // a hidden field cannot take the focus
+  const target = visible.find(el => el.matches('input, select, textarea')) || visible[0];
   if (target) setTimeout(() => target.focus(), 0);
 }
 

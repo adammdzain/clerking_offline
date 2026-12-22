@@ -101,6 +101,23 @@ function cbSummary(section) {
   return parts.join(' · ');
 }
 
+// Written into the note as part of another card's Insert: these read "In note" too.
+function cbMarkInserted(...ids) {
+  ids.forEach(id => { const s = document.getElementById(id), summary = s && cbSummary(s); if (summary) cbInserted.set(id, summary); });
+}
+
+// Copy, print and download still work with cards left out of the note, but say which.
+function cbMissingText() {
+  cbRefresh();
+  const names = Array.from(document.querySelectorAll('#main-sections .main-section'))
+    .filter(s => s.querySelector('.cb-status.is-draft')).map(s => s.querySelector('.main-collapsible > span').textContent.trim());
+  return names.length ? ` Not in the note yet: ${names.join(', ')}.` : '';
+}
+function toastWithMissing(msg) {
+  const missing = cbMissingText();
+  showToast(msg + missing, missing ? 7000 : 2000);
+}
+
 function cbPatientLine() {
   const parts = ['patientName', 'patientAge', 'patientGender', 'patientHospitalID'].map(id => {
     const el = document.getElementById(id);
@@ -143,6 +160,7 @@ function cbRefresh() {
     strip.title = strip.textContent;
   }
   document.getElementById('noteStatus').textContent = cbNoteStatus(note);
+  refreshChildWarnings();
 }
 
 // Cards keep their order: an open card takes its own full row, so it never lets later tiles jump above it.

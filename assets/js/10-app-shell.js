@@ -47,6 +47,7 @@ function printClinicalNotes() {
   }
   renderNotesPrintPages();
   window.print();
+  if (cbMissingText()) toastWithMissing('Sent to print.');
 }
 
 // Split notes at the Physical Examination heading so the figure page can be found

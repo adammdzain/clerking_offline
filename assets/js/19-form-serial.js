@@ -74,7 +74,7 @@ function serialTimeText(at) { return (at || '').slice(11, 16); }
 // Rows from the helper -> [{at, key, value}] (mapped, parts merged) + [{at, label, value}] (not on the form).
 // Rows are the page's table cells: ["06:31"] time, ["Haematology"] / ["FBC"] headings, ["", label, value] results.
 // Times carry no date: a time later than the PC's clock ("now") is from yesterday. The PC clock can run
-// a few minutes behind eHIS (seen: 1 min on LHDC0244), so up to 15 min ahead still counts as today.
+// a few minutes behind eHIS (seen: 1 min), so up to 15 min ahead still counts as today.
 function parseSerialRows(rows, now) {
   const nowD = serialParse(now) || new Date();
   const parts = new Map();
@@ -170,7 +170,7 @@ function mergeSerialResults(cols, results) {
 }
 
 // GEMweb blood gases from the helper: [{at, src: VENOUS|ARTERIAL, pid, name, v: {PH, PCO2, ...}}].
-// Staff key the RN as LD00361234, LD361234 or 361234, so IDs are compared as digits without
+// Staff key the RN as LD00123456, LD123456 or 123456, so IDs are compared as digits without
 // leading zeros; anything else (other numbers, blank IDs) is not this patient's and is dropped.
 const SERIAL_GAS = [['PH', 'BGPH'], ['PCO2', 'PCO2'], ['PO2', 'PO2'], ['HCO3-(C)', 'HCO3'], ['GLU', 'BGGLU'], ['LAC', 'LAC']];
 function gemIdDigits(id) { return String(id || '').trim().replace(/^[A-Za-z]+/, '').replace(/^0+/, ''); }
