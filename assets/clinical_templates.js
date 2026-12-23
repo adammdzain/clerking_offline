@@ -1405,16 +1405,19 @@ const CLINICAL_TEMPLATES = [
             "id": "neuroMotor",
             "label": "Motor Power & Tone",
             "prefix": "Motor power",
-            "chips": [
-              "Power 5/5 in all 4 limbs, normal tone throughout",
-              "Power 5/5 upper and lower limbs bilaterally",
-              "Right hemiparesis: Upper 3/5, Lower 3/5",
-              "Left hemiparesis: Upper 3/5, Lower 3/5",
-              "Normal tone and reflexes throughout",
-              "Hyperreflexia / Babinski upgoing right",
-              "Hyperreflexia / Babinski upgoing left"
-            ],
-            "placeholder": "e.g., Power 5/5 in all 4 limbs, normal tone throughout"
+            "placeholder": "Comments only (scores below)"
+          },
+          {
+            "id": "neuroUpperLimb",
+            "label": "Upper limb neurology",
+            "customInput": "limb-neuro",
+            "placeholder": "Upper limbs: right and left scores"
+          },
+          {
+            "id": "neuroLowerLimb",
+            "label": "Lower limb neurology",
+            "customInput": "limb-neuro",
+            "placeholder": "Lower limbs: right and left scores"
           },
           {
             "id": "neuroCranial",

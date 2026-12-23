@@ -908,15 +908,17 @@ function gcsText(code) {
 
 function renderTemplateField(container, field) {
   if (field.slider) renderSliderField(container, field);
-  else if (field.customInput === 'gcs-evm') {
+  else if (field.customInput === 'gcs-evm' || field.customInput === 'limb-neuro') {
     // Wrapped, with a marker for its home, so the exam formats can move it as one piece.
+    const limb = field.customInput === 'limb-neuro';
     const home = document.createElement('span');
     home.id = `${field.id}Home`;
     home.hidden = true;
     const wrap = document.createElement('div');
     wrap.id = `${field.id}Field`;
-    wrap.className = 'gcs-field';
-    renderGCSField(wrap, field);
+    wrap.className = limb ? 'limb-neuro' : 'gcs-field';
+    if (limb) { home.className = 'limb-neuro'; renderLimbNeuroField(wrap, field); }
+    else renderGCSField(wrap, field);
     container.append(home, wrap);
   }
   else if (field.customInput === 'age-builder') renderAgeField(container, field);
@@ -1069,6 +1071,7 @@ function findTemplateSubmenu(sectionId) {
 
 function collectTemplateParts(targetSubmenu) {
   return formatSubmenuParts(targetSubmenu, f => {
+    if (f.customInput === 'limb-neuro') return limbNeuroLines(f.id).join('\n');
     const el = document.getElementById(f.id);
     const value = cleanText(el ? el.value : '');
     return f.customInput === 'gcs-evm' ? gcsText(value) : value;

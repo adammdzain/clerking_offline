@@ -163,7 +163,7 @@ function readRecordExam(format) {
   const gcs = gcsText(recordValue('vitalGCS'));
   if (gcs) exam.push({ label: 'GCS', text: gcs });
   recordTemplateSections('exam-sections-container')
-    .forEach(s => exam.push({ label: s.title, text: s.parts.join('; ') }));
+    .forEach(s => exam.push({ label: s.title, text: s.parts.map(p => p.replace(/:\n/g, ': ').replace(/\n/g, '; ')).join('; ') }));
   if (typeof QUICK_EXAM_SECTIONS !== 'undefined') {
     QUICK_EXAM_SECTIONS.forEach(s => {
       const text = recordValue(s.id);
