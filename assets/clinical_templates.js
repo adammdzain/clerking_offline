@@ -1424,14 +1424,13 @@ const CLINICAL_TEMPLATES = [
             "label": "Cranial Nerves / Sensation",
             "prefix": "Cranial nerves / Sensation",
             "chips": [
-              "CN II-XII grossly intact, sensation intact, neck supple",
+              "CN II-XII grossly intact, neck supple",
               "CN II-XII grossly intact",
               "Facial asymmetry / Right facial droop",
               "Facial asymmetry / Left facial droop",
-              "Sensation intact throughout",
               "Neck supple, Kernig negative, Brudzinski negative"
             ],
-            "placeholder": "e.g., CN II-XII grossly intact, sensation intact, neck supple"
+            "placeholder": "e.g., CN II-XII grossly intact, neck supple"
           },
           {
             "id": "neuroCerebellar",
