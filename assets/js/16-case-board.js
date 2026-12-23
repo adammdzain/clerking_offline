@@ -52,7 +52,7 @@ function cbCloseGhost(from, to) {
 // Order inside a run is untouched, so the sibling lookups in 03-clinical-notes.js still hold.
 function cbGroupFields(box) {
   const startsField = el => el.tagName === 'LABEL' || el.classList.contains('vital-slider-label-row');
-  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('grid-2') || el.classList.contains('grid-3');
+  const endsField = el => el.tagName === 'H4' || el.classList.contains('button-row') || el.classList.contains('grid-2') || el.classList.contains('grid-3') || el.classList.contains('limb-neuro');
   const kids = Array.from(box.children);
   if (!kids.some(startsField)) return;
   let field = null;
@@ -73,6 +73,7 @@ function cbGroupFields(box) {
 
 function cbIsEntered(el) {
   if (el.dataset.skipExport !== undefined) return false;
+  if (el.dataset.summary !== undefined) return !!el.dataset.summary;   // limb neurology
   if (el.tagName === 'SELECT') {
     const option = el.options[el.selectedIndex];
     return !!option && !option.defaultSelected && !!el.value.trim();
@@ -90,7 +91,7 @@ function cbSummary(section) {
     }, []).join(' · ');
   }
   const fields = section.querySelectorAll('input[type="text"], input[type="number"], input:not([type]), textarea, select');
-  const parts = Array.from(fields).filter(cbIsEntered).map(el => el.value.trim());
+  const parts = Array.from(fields).filter(cbIsEntered).map(el => el.dataset.summary || el.value.trim());
   if (section.id === 'Trauma' && typeof traumaPins !== 'undefined' && traumaPins.length) {
     parts.push(`${traumaPins.length} injury ${traumaPins.length === 1 ? 'pin' : 'pins'}`);
   }

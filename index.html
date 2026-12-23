@@ -613,6 +613,20 @@
       font-weight: 700;
     }
 
+    /* Limb neurology: right and left side by side, stacked where there is no room */
+    .limb-neuro { min-width: 0; }
+    .ln-box { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; container-type: inline-size; }
+    .ln-box > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .ln-box > summary .vital-slider-readout { float: right; margin-left: 8px; }
+    .ln-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+    .ln-group { margin: 12px 0; }
+    .ln-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-size: 13px; font-weight: 700; color: var(--text); }
+    .ln-normal { padding: 6px 12px; }
+    .ln-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 6px; }
+    @container (max-width: 640px) { .ln-row { grid-template-columns: minmax(0, 1fr); } }
+    .ln-row .gcs-btn-group { min-width: 0; }
+    .ln-row .gcs-btn { flex: 1 1 auto; padding: 0; }   /* long words take room from NT on a phone */
+
     .button-row {
       margin-top: 10px;
       display: flex;
@@ -2114,8 +2128,11 @@
     .exam-quick-columns {
       display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 16px; align-items: start; width: 100%;
     }
-    @media (max-width: 900px) { .exam-quick-columns { grid-template-columns: 1fr; } }
-    @container (max-width: 720px) { .exam-quick-columns { grid-template-columns: 1fr; } }
+    #qeLimbSlot { grid-column: 1 / -1; min-width: 0; }
+    .exam-quick-side { align-self: stretch; }   /* keeps the sticky figure off the limb scores below */
+    /* One column: the figure goes last, so the limb scores follow the Neurological box */
+    @media (max-width: 900px) { .exam-quick-columns { grid-template-columns: minmax(0, 1fr); } .exam-quick-side { order: 1; } }
+    @container (max-width: 720px) { .exam-quick-columns { grid-template-columns: minmax(0, 1fr); } .exam-quick-side { order: 1; } }
     .exam-quick-section { container-type: inline-size; }
     .exam-quick-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
     .exam-quick-field { display: flex; flex-direction: column; gap: 4px; }
@@ -3758,12 +3775,13 @@
               <div class="exam-quick-field"><label for="qePelvicGU">Pelvic and Genito-Urinary</label><textarea id="qePelvicGU" class="exam-quick-input" rows="2" placeholder="Pelvis stability, suprapubic, external genitalia, PR/PV if done..."></textarea></div>
               <div class="exam-quick-field"><label for="qeExtremities">Extremities</label><textarea id="qeExtremities" class="exam-quick-input" rows="2" placeholder="Pulses, CRT, oedema, deformity, range of motion..."></textarea></div>
               <div class="exam-quick-field" id="qeGcsSlot"></div>
-              <div class="exam-quick-field"><label for="qeNeuro">Neurological</label><textarea id="qeNeuro" class="exam-quick-input" rows="2" placeholder="Pupils, power, sensation, reflexes, cerebellar..."></textarea></div>
+              <div class="exam-quick-field"><label for="qeNeuro">Neurological</label><textarea id="qeNeuro" class="exam-quick-input" rows="2" placeholder="Pupils, cranial nerves, cerebellar, gait..."></textarea></div>
             </div>
-            <div class="exam-quick-figure">
+            <div class="exam-quick-side"><div class="exam-quick-figure">
               <div class="diagram-wrapper exam-quick-diagram" id="examQuickCanvas" aria-hidden="true"></div>
               <div class="exam-map-hint">Figure is left blank for hand annotation on the printed sheet.</div>
-            </div>
+            </div></div>
+            <div class="exam-quick-field" id="qeLimbSlot"></div>
           </div>
           <div class="button-row" style="width:100%;">
             <button type="button" data-on-click="insertQuickExam" data-args='[]'>Insert Physical Examination</button>
@@ -6058,6 +6076,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <script src="./assets/js/10-app-shell.js"></script>
   <script src="./assets/js/11-dictation.js"></script>
   <script src="./assets/js/12-pdf-export.js"></script>
+  <script src="./assets/js/24-limb-neuro.js"></script>
   <script src="./assets/js/13-exam-map.js"></script>
   <script src="./assets/js/14-forms-menu.js"></script>
   <script src="./assets/js/15-form-fisioterapi.js"></script>

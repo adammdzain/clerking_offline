@@ -47,4 +47,27 @@ vm.runInContext(board.slice(board.indexOf('function cbMissingText('), board.inde
 b.cards = [card('Vital Signs', true), card('Plan', false), card('Trauma', true)]; b.toastWithMissing('Copied to clipboard!');
 b.cards = [card('Plan', false)]; b.toastWithMissing('Copied to clipboard!');
 assert.deepStrictEqual(b.toasts, ['Copied to clipboard! Not in the note yet: Vital Signs, Trauma.|7000', 'Copied to clipboard!|2000']);
+// Limb neurology: the note's lines, one score per limb
+const n = { document: { getElementById: () => null } };
+vm.createContext(n);
+vm.runInContext(read('js/24-limb-neuro.js') + ';this.api={limbNeuroNote,limbNeuroState,LIMB_NEURO};', n);
+const { limbNeuroNote, limbNeuroState, LIMB_NEURO } = n.api;
+const scores = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, [r, l]]) => [[k + '.R', r], [k + '.L', l]].filter(x => x[1])));
+const sample = { power: ['3', '5'], tone: ['Decreased', 'Normal'], reflex: ['0', '2+'], plantar: ['Down', 'Down'], clonus: ['NT', 'Absent'] };
+const lower = (o, extra) => limbNeuroNote('neuroLowerLimb', limbNeuroState('neuroLowerLimb', JSON.stringify(scores(o))), extra).join('\n');
+assert.strictEqual(lower(sample, { reason: 'pain' }), `Lower limbs:
+Power: R 3/5, L 5/5
+Tone: R decreased, L normal
+Reflexes: R 0, L 2+
+Plantars: downgoing both sides
+Clonus: R not tested, L absent
+Reason not tested: pain`);
+assert.strictEqual(lower({}), '', 'nothing entered, nothing written');
+assert.strictEqual(lower({ power: ['5', ''] }), 'Lower limbs:\nPower: R 5/5', 'one side never reads as both');
+assert.strictEqual(lower({ sense: ['Reduced', 'Normal'] }, { R: ' below knee, 0.5cm ' }), 'Lower limbs:\nSensation: R reduced (below knee, 0.5cm), L normal');
+assert.strictEqual(lower({}, { L: 'L5' }), 'Lower limbs:\nSensation: L (L5)', 'typed area is not lost');
+assert.strictEqual(limbNeuroNote('neuroUpperLimb', { 'power.R': '4', 'power.L': 'NT', 'reflex.R': '2+', 'reflex.L': '2+' }).join('|'), 'Upper limbs:|Power: R 4/5, L not tested|Reflexes: 2+ both sides');
+for (const bad of ['', 'x{', 'null', '{"power.R":"9","hipFlex.R":"5"}']) assert.strictEqual(Object.keys(limbNeuroState('neuroLowerLimb', bad)).length, 0, bad);
+const shipped = c.window.CLINICAL_TEMPLATES.flatMap(t => t.submenus).flatMap(s => s.fields || []).filter(f => f.customInput === 'limb-neuro').map(f => f.id);
+assert.strictEqual(shipped.join(), Object.keys(LIMB_NEURO).join(), 'a grid for every template field');
 console.log('note page checks OK');

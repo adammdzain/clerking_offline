@@ -608,23 +608,25 @@ function quickExamValue(id) {
   const el = document.getElementById(id);
   return el ? el.value.trim() : '';
 }
-// GCS sits at the top of the Neurological findings.
+// GCS sits at the top of the Neurological findings, the limb scores at the end.
 function getQuickExamLines() {
   const lines = [];
   const gcs = gcsText(quickExamValue(GCS_FIELD_ID));
   QUICK_EXAM_SECTIONS.forEach(s => {
     const v = quickExamValue(s.id);
     const extra = s.id === 'qeNeuro' && gcs ? [`GCS: ${gcs}`] : [];
-    if (!v && !extra.length) return;
+    const limbs = s.id === 'qeNeuro' ? LIMB_NEURO_IDS.flatMap(id => limbNeuroLines(id).map((line, i) => (i ? `   ${line}` : line))) : [];
+    if (!v && !extra.length && !limbs.length) return;
     lines.push(`${s.short}:`);
-    extra.concat(v ? [v] : []).forEach(line => lines.push(`   ${line}`));
+    extra.concat(v ? [v] : [], limbs).forEach(line => lines.push(`   ${line}`));
   });
   return lines;
 }
-function quickExamHasData() { return QUICK_EXAM_SECTIONS.some(s => quickExamValue(s.id)) || !!quickExamValue(GCS_FIELD_ID); }
+function quickExamHasData() { return QUICK_EXAM_SECTIONS.some(s => quickExamValue(s.id)) || !!quickExamValue(GCS_FIELD_ID) || LIMB_NEURO_IDS.some(id => limbNeuroLines(id).length); }
 
 function clearQuickExamFields() {
   QUICK_EXAM_SECTIONS.forEach(s => { const el = document.getElementById(s.id); if (el) el.value = ''; });
+  LIMB_NEURO_IDS.forEach(clearLimbNeuro);
   document.querySelectorAll('#examQuickCard .chip-btn.active').forEach(b => b.classList.remove('active'));
 }
 
@@ -671,22 +673,24 @@ function switchExamFormat(fmt, btn) {
   const exp = document.getElementById('examExperimentWrap');
   if (quick) quick.style.display = currentExamFormat === 'quick' ? '' : 'none';
   if (exp) exp.style.display = currentExamFormat === 'map' ? '' : 'none';
-  placeGcsField();
+  placeSharedExamFields();
   if (currentExamFormat === 'map' && typeof positionExamOverlay === 'function') {
     requestAnimationFrame(() => positionExamOverlay());
   }
 }
 
-// One GCS picker for both exam formats: it is moved to the format on show, so the value,
-// its buttons and everything listening to it stay the same element.
+// One GCS picker and one limb grid for both exam formats: they are moved to the format on show,
+// so the value, its buttons and everything listening to it stay the same element.
 const GCS_FIELD_ID = 'vitalGCS';
-function placeGcsField() {
-  const field = document.getElementById(`${GCS_FIELD_ID}Field`);
-  const slot = document.getElementById('qeGcsSlot');
-  const home = document.getElementById(`${GCS_FIELD_ID}Home`);
-  if (!field || !slot || !home) return;
-  if (currentExamFormat === 'quick') slot.appendChild(field);
-  else home.after(field);
+function placeSharedExamFields() {
+  [[GCS_FIELD_ID, 'qeGcsSlot'], ...LIMB_NEURO_IDS.map(id => [id, 'qeLimbSlot'])].forEach(([id, slotId]) => {
+    const field = document.getElementById(`${id}Field`);
+    const slot = document.getElementById(slotId);
+    const home = document.getElementById(`${id}Home`);
+    if (!field || !slot || !home) return;
+    if (currentExamFormat === 'quick') slot.appendChild(field);
+    else home.after(field);
+  });
 }
 
 function insertQuickExam() {
