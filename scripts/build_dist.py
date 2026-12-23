@@ -87,7 +87,7 @@ def build_helper_zip():
                    and not n.endswith(".log") and "cred" not in n.lower() and n != "no-autologin.txt")
     with open(os.path.join(HELPER_DIR, "ehis-setup.ps1"), encoding="ascii") as fh:
         m = re.search(r"\$Files\s*=\s*@\(([^)]*)\)", fh.read())
-    missing = (set(re.findall(r'"([^"]+)"', m.group(1))) | {"ehis-order-sets.txt"}) - set(names)
+    missing = (set(re.findall(r'"([^"]+)"', m.group(1))) | {"ehis-order-sets.txt", "ehis-tto-sets.txt", "ehis-tto-drugs.txt"}) - set(names)
     if missing:
         sys.exit("pc-helper: Setup needs files that are missing: " + ", ".join(sorted(missing)))
     out = os.path.join(DIST, HELPER_ZIP)
@@ -100,7 +100,7 @@ def build_helper_zip():
     with open(os.path.join(DIST, "downloads", "pc-helper-version.txt"), "w", encoding="ascii") as fh:
         fh.write(ps_ver + "\n")
     # the Full check compares a PC's helper files with these. Not the files a PC edits or rebuilds itself.
-    per_pc = {"ehis-catalog.txt", "ehis-order-sets.txt", "ehis-tto-sets.txt"}
+    per_pc = {"ehis-catalog.txt", "ehis-order-sets.txt", "ehis-tto-sets.txt", "ehis-tto-drugs.txt"}
     with open(os.path.join(DIST, "downloads", "pc-helper-files.txt"), "w", encoding="ascii") as fh:
         fh.write(ps_ver + "\n")
         for n in sorted(set(re.findall(r'"([^"]+)"', m.group(1))) - per_pc):
