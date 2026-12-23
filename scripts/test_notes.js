@@ -47,30 +47,27 @@ vm.runInContext(board.slice(board.indexOf('function cbMissingText('), board.inde
 b.cards = [card('Vital Signs', true), card('Plan', false), card('Trauma', true)]; b.toastWithMissing('Copied to clipboard!');
 b.cards = [card('Plan', false)]; b.toastWithMissing('Copied to clipboard!');
 assert.deepStrictEqual(b.toasts, ['Copied to clipboard! Not in the note yet: Vital Signs, Trauma.|7000', 'Copied to clipboard!|2000']);
-// Limb neurology: the note's lines. Sample = the user's lower limb table, plus big toe extension
+// Limb neurology: the note's lines, one score per limb
 const n = { document: { getElementById: () => null } };
 vm.createContext(n);
 vm.runInContext(read('js/24-limb-neuro.js') + ';this.api={limbNeuroNote,limbNeuroState,LIMB_NEURO};', n);
 const { limbNeuroNote, limbNeuroState, LIMB_NEURO } = n.api;
 const scores = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, [r, l]]) => [[k + '.R', r], [k + '.L', l]].filter(x => x[1])));
-const sample = { tone: ['Decreased', 'Normal'], hipFlex: ['3', '5'], hipExt: ['2', '5'], hipAdd: ['4', '5'], hipAbd: ['4', '5'], knFlex: ['4', '5'], knExt: ['2', '5'],
-  anPF: ['5', '5'], anDF: ['5', '5'], toeExt: ['5', '5'], knee: ['0', '2+'], ankle: ['2+', '2+'], plantar: ['Down', 'Down'], footTap: ['Normal', 'Normal'], heelShin: ['NT', 'Normal'] };
+const sample = { power: ['3', '5'], tone: ['Decreased', 'Normal'], reflex: ['0', '2+'], plantar: ['Down', 'Down'], clonus: ['NT', 'Absent'] };
 const lower = (o, extra) => limbNeuroNote('neuroLowerLimb', limbNeuroState('neuroLowerLimb', JSON.stringify(scores(o))), extra).join('\n');
-assert.strictEqual(lower(sample, { reason: 'weakness' }), `Lower limbs:
+assert.strictEqual(lower(sample, { reason: 'pain' }), `Lower limbs:
+Power: R 3/5, L 5/5
 Tone: R decreased, L normal
-Power R (/5): hip flex 3, ext 2, add 4, abd 4; knee flex 4, ext 2; ankle PF 5, DF 5; big toe ext 5
-Power L: 5/5 in all 9 groups
-Reflexes: knee R 0, L 2+; ankle R 2+, L 2+
+Reflexes: R 0, L 2+
 Plantars: downgoing both sides
-Foot tap: normal both sides
-Heel-shin: R not tested, L normal
-Reason not tested: weakness`);
+Clonus: R not tested, L absent
+Reason not tested: pain`);
 assert.strictEqual(lower({}), '', 'nothing entered, nothing written');
-assert.strictEqual(lower({ hipExt: ['5', ''] }), 'Lower limbs:\nPower R (/5): hip ext 5', 'one score never reads as all normal');
+assert.strictEqual(lower({ power: ['5', ''] }), 'Lower limbs:\nPower: R 5/5', 'one side never reads as both');
 assert.strictEqual(lower({ sense: ['Reduced', 'Normal'] }, { R: ' below knee, 0.5cm ' }), 'Lower limbs:\nSensation: R reduced (below knee, 0.5cm), L normal');
 assert.strictEqual(lower({}, { L: 'L5' }), 'Lower limbs:\nSensation: L (L5)', 'typed area is not lost');
-assert.strictEqual(limbNeuroNote('neuroUpperLimb', { 'grip.R': '4', 'grip.L': 'NT' }).join('|'), 'Upper limbs:|Power R (/5): grip 4|Power L (/5): grip not tested');
-for (const bad of ['', 'x{', 'null', '{"hipFlex.R":"9","zz.R":"5"}']) assert.strictEqual(Object.keys(limbNeuroState('neuroLowerLimb', bad)).length, 0, bad);
+assert.strictEqual(limbNeuroNote('neuroUpperLimb', { 'power.R': '4', 'power.L': 'NT', 'reflex.R': '2+', 'reflex.L': '2+' }).join('|'), 'Upper limbs:|Power: R 4/5, L not tested|Reflexes: 2+ both sides');
+for (const bad of ['', 'x{', 'null', '{"power.R":"9","hipFlex.R":"5"}']) assert.strictEqual(Object.keys(limbNeuroState('neuroLowerLimb', bad)).length, 0, bad);
 const shipped = c.window.CLINICAL_TEMPLATES.flatMap(t => t.submenus).flatMap(s => s.fields || []).filter(f => f.customInput === 'limb-neuro').map(f => f.id);
 assert.strictEqual(shipped.join(), Object.keys(LIMB_NEURO).join(), 'a grid for every template field');
 console.log('note page checks OK');

@@ -1,71 +1,33 @@
 /* =======================================================
    LIMB NEUROLOGY (upper and lower limbs, right and left)
    One template field per limb pair (customInput "limb-neuro"). The scores live in one
-   text box as JSON, {"hipFlex.R":"3"}, so saving, Undo and My patients treat it like
+   text box as JSON, {"power.R":"3"}, so saving, Undo and My patients treat it like
    any other field. A blank box means "not recorded" and is never written as normal.
    ======================================================= */
-const LN_POWER = ['0', '1', '2', '3', '4', '5', 'NT'];
-const LN_REFLEX = ['0', '1+', '2+', '3+', '4+', 'NT'];
-const LN_TONE = ['Normal', 'Increased', 'Decreased', 'NT'];
 const LN_SIGN = ['Absent', 'Present', 'NT'];
-const LN_COORD = ['Normal', 'Abnormal', 'NT'];
-const LN_SENSE = ['Normal', 'Reduced', 'Absent', 'NT'];
 const LN_WORDS = { NT: 'not tested', Down: 'downgoing', Up: 'upgoing' };
 const LN_SIDES = [['R', 'Right'], ['L', 'Left']];
 
-// rows: [key, label on the page, words in the note]. For power the note words are [joint, movement].
+// One score per limb for each group, in the order of the page and the note.
 // "normal" gives the group its Normal button; signs and sensation have none, so each is a deliberate tap.
+const LN_POWER = { key: 'power', name: 'Power', options: ['0', '1', '2', '3', '4', '5', 'NT'], normal: '5', unit: '/5' };
+const LN_TONE = { key: 'tone', name: 'Tone', options: ['Normal', 'Increased', 'Decreased', 'NT'], normal: 'Normal' };
+const LN_REFLEX = { key: 'reflex', name: 'Reflexes', options: ['0', '1+', '2+', '3+', '4+', 'NT'], normal: '2+' };
+const LN_SENSE = { key: 'sense', name: 'Sensation', options: ['Normal', 'Reduced', 'Absent', 'NT'], area: true };
 const LIMB_NEURO = {
   neuroUpperLimb: {
     title: 'Upper limbs',
     areaHint: 'below elbow, C6',
-    groups: [
-      { name: 'Tone', options: LN_TONE, normal: 'Normal', rows: [['tone', 'Tone', 'Tone']] },
-      { name: 'Power', options: LN_POWER, normal: '5', rows: [
-        ['shAbd', 'Shoulder abduction', ['shoulder', 'abd']],
-        ['elFlex', 'Elbow flexion', ['elbow', 'flex']],
-        ['elExt', 'Elbow extension', ['elbow', 'ext']],
-        ['wrExt', 'Wrist extension', ['wrist', 'ext']],
-        ['grip', 'Finger flexion (grip)', ['grip', '']],
-        ['fiAbd', 'Finger abduction', ['finger', 'abd']]
-      ] },
-      { name: 'Reflexes', options: LN_REFLEX, normal: '2+', rows: [
-        ['biceps', 'Biceps', 'biceps'], ['triceps', 'Triceps', 'triceps'], ['supinator', 'Supinator', 'supinator']
-      ] },
-      { name: 'Coordination', options: LN_COORD, normal: 'Normal', rows: [
-        ['fingerNose', 'Finger-nose', 'Finger-nose'], ['rapidAlt', 'Rapid alternating movements', 'Rapid alternating movements']
-      ] },
-      { name: 'Pronator drift', options: LN_SIGN, rows: [['drift', 'Pronator drift', 'Pronator drift']] },
-      { name: 'Sensation', options: LN_SENSE, area: true, rows: [['sense', 'Sensation', 'Sensation']] }
-    ]
+    groups: [LN_POWER, LN_TONE, LN_REFLEX, { key: 'drift', name: 'Pronator drift', options: LN_SIGN }, LN_SENSE]
   },
   neuroLowerLimb: {
     title: 'Lower limbs',
     areaHint: 'below knee, L5',
-    groups: [
-      { name: 'Tone', options: LN_TONE, normal: 'Normal', rows: [['tone', 'Tone', 'Tone']] },
-      { name: 'Power', options: LN_POWER, normal: '5', rows: [
-        ['hipFlex', 'Hip flexion', ['hip', 'flex']],
-        ['hipExt', 'Hip extension', ['hip', 'ext']],
-        ['hipAdd', 'Hip adduction', ['hip', 'add']],
-        ['hipAbd', 'Hip abduction', ['hip', 'abd']],
-        ['knFlex', 'Knee flexion', ['knee', 'flex']],
-        ['knExt', 'Knee extension', ['knee', 'ext']],
-        ['anPF', 'Ankle plantarflexion', ['ankle', 'PF']],
-        ['anDF', 'Ankle dorsiflexion', ['ankle', 'DF']],
-        ['toeExt', 'Big toe extension', ['big toe', 'ext']]
-      ] },
-      { name: 'Reflexes', options: LN_REFLEX, normal: '2+', rows: [['knee', 'Knee', 'knee'], ['ankle', 'Ankle', 'ankle']] },
-      { name: 'Plantars', options: ['Down', 'Up', 'Equivocal', 'NT'], normal: 'Down', rows: [['plantar', 'Plantars', 'Plantars']] },
-      { name: 'Coordination', options: LN_COORD, normal: 'Normal', rows: [
-        ['footTap', 'Foot tap', 'Foot tap'], ['heelShin', 'Heel-shin', 'Heel-shin']
-      ] },
-      { name: 'Clonus', options: LN_SIGN, rows: [['clonus', 'Clonus', 'Clonus']] },
-      { name: 'Sensation', options: LN_SENSE, area: true, rows: [['sense', 'Sensation', 'Sensation']] }
-    ]
+    groups: [LN_POWER, LN_TONE, LN_REFLEX,
+      { key: 'plantar', name: 'Plantars', options: ['Down', 'Up', 'Equivocal', 'NT'], normal: 'Down' },
+      { key: 'clonus', name: 'Clonus', options: LN_SIGN }, LN_SENSE]
   }
 };
-
 const LIMB_NEURO_IDS = Object.keys(LIMB_NEURO);
 
 // Only scores the page offers are kept, whatever the saved text holds.
@@ -73,29 +35,11 @@ function limbNeuroState(id, text) {
   let saved = {};
   try { saved = JSON.parse(text || '{}') || {}; } catch (e) {}
   const state = {};
-  LIMB_NEURO[id].groups.forEach(g => g.rows.forEach(([key]) => LN_SIDES.forEach(([side]) => {
-    const v = saved[`${key}.${side}`];
-    if (g.options.includes(v)) state[`${key}.${side}`] = v;
-  })));
+  LIMB_NEURO[id].groups.forEach(g => LN_SIDES.forEach(([side]) => {
+    const v = saved[`${g.key}.${side}`];
+    if (g.options.includes(v)) state[`${g.key}.${side}`] = v;
+  }));
   return state;
-}
-
-const lnWord = v => LN_WORDS[v] || v.toLowerCase();
-
-function lnPowerLines(rows, state) {
-  const sides = LN_SIDES.map(([side]) => {
-    const scored = rows.filter(([key]) => state[`${key}.${side}`]);
-    const full = scored.length === rows.length && scored.every(([key]) => state[`${key}.${side}`] === '5');
-    const joints = new Map();
-    scored.forEach(([key, , [joint, move]]) => {
-      const text = `${move} ${lnWord(state[`${key}.${side}`])}`.trim();
-      joints.set(joint, (joints.get(joint) || []).concat(text));
-    });
-    return { side, full, text: Array.from(joints, ([joint, moves]) => `${joint} ${moves.join(', ')}`).join('; ') };
-  });
-  const all = `5/5 in all ${rows.length} groups`;
-  if (sides.every(s => s.full)) return [`Power: ${all} both sides`];
-  return sides.filter(s => s.text).map(s => (s.full ? `Power ${s.side}: ${all}` : `Power ${s.side} (/5): ${s.text}`));
 }
 
 // The note's lines for one limb pair: right before left, nothing for a blank box.
@@ -103,19 +47,13 @@ function limbNeuroNote(id, state, { R = '', L = '', reason = '' } = {}) {
   const area = { R: R.trim(), L: L.trim() };
   const lines = [];
   LIMB_NEURO[id].groups.forEach(g => {
-    if (g.name === 'Power') { lines.push(...lnPowerLines(g.rows, state)); return; }
-    const found = g.rows.map(([key, , words]) => {
-      const [r, l] = LN_SIDES.map(([side]) => {
-        const v = state[`${key}.${side}`];
-        return [v ? lnWord(v) : '', g.area && area[side] ? `(${area[side]})` : ''].filter(Boolean).join(' ');
-      });
-      if (!r && !l) return null;
-      const value = r === l && g.name !== 'Reflexes' ? `${r} both sides` : [r && `R ${r}`, l && `L ${l}`].filter(Boolean).join(', ');
-      return [words, value];
-    }).filter(Boolean);
-    if (g.name === 'Reflexes') {
-      if (found.length) lines.push(`Reflexes: ${found.map(f => f.join(' ')).join('; ')}`);
-    } else found.forEach(f => lines.push(f.join(': ')));
+    const [r, l] = LN_SIDES.map(([side]) => {
+      const v = state[`${g.key}.${side}`];
+      const word = v && (LN_WORDS[v] || v.toLowerCase() + (g.unit || ''));
+      return [word, g.area && area[side] && `(${area[side]})`].filter(Boolean).join(' ');
+    });
+    if (!r && !l) return;
+    lines.push(`${g.name}: ${r === l ? `${r} both sides` : [r && `R ${r}`, l && `L ${l}`].filter(Boolean).join(', ')}`);
   });
   if (reason.trim()) lines.push(`Reason not tested: ${reason.trim()}`);
   return lines.length ? [`${LIMB_NEURO[id].title}:`, ...lines] : [];
@@ -170,7 +108,7 @@ function renderLimbNeuroField(container, field) {
 
   cfg.groups.forEach(g => {
     const group = make('div', 'ln-group');
-    const keys = g.rows.flatMap(([key]) => LN_SIDES.map(([side]) => `${key}.${side}`));
+    const keys = LN_SIDES.map(([side]) => `${g.key}.${side}`);
     const head = make('div', 'ln-head');
     head.append(make('span', '', g.name));
     if (g.normal) {
@@ -188,32 +126,29 @@ function renderLimbNeuroField(container, field) {
     }
     group.append(head);
 
-    g.rows.forEach(([key, label]) => {
-      const row = make('div', 'ln-row');
-      if (g.rows.length > 1) row.append(make('div', 'ln-label', label));
-      LN_SIDES.forEach(([side, sideName]) => {
-        const cell = make('div', 'gcs-row');
-        const buttons = make('div', 'gcs-btn-group');
-        buttons.setAttribute('role', 'group');
-        buttons.setAttribute('aria-label', `${label}, ${sideName.toLowerCase()}`);
-        g.options.forEach(option => {
-          const btn = make('button', 'gcs-btn', option);
-          btn.type = 'button';
-          btn.dataset.key = `${key}.${side}`;
-          btn.dataset.val = option;
-          btn.onclick = () => {
-            const state = read();
-            if (state[btn.dataset.key] === option) delete state[btn.dataset.key];
-            else state[btn.dataset.key] = option;
-            write(state);
-          };
-          buttons.append(btn);
-        });
-        cell.append(make('div', 'gcs-cat-badge', side), buttons);
-        row.append(cell);
+    const row = make('div', 'ln-row');
+    LN_SIDES.forEach(([side, sideName]) => {
+      const cell = make('div', 'gcs-row');
+      const buttons = make('div', 'gcs-btn-group');
+      buttons.setAttribute('role', 'group');
+      buttons.setAttribute('aria-label', `${g.name}, ${sideName.toLowerCase()}`);
+      g.options.forEach(option => {
+        const btn = make('button', 'gcs-btn', option);
+        btn.type = 'button';
+        btn.dataset.key = `${g.key}.${side}`;
+        btn.dataset.val = option;
+        btn.onclick = () => {
+          const state = read();
+          if (state[btn.dataset.key] === option) delete state[btn.dataset.key];
+          else state[btn.dataset.key] = option;
+          write(state);
+        };
+        buttons.append(btn);
       });
-      group.append(row);
+      cell.append(make('div', 'gcs-cat-badge', side), buttons);
+      row.append(cell);
     });
+    group.append(row);
     if (g.area) {
       const row = make('div', 'ln-row');
       LN_SIDES.forEach(([side, sideName]) => row.append(textBox(`${field.id}Area${side}`, `${sideName.toLowerCase()} sensation area`, `${sideName}: area, e.g. ${cfg.areaHint}`)));
