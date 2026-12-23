@@ -3648,6 +3648,7 @@
           <button type="button" role="menuitem" class="btn-ra301" data-on-click="openRa301Modal" data-args='[]'><span>PER.SS-RA301</span></button>
           <button type="button" role="menuitem" class="btn-rujukan" data-on-click="openRujukanModal" data-args='[]'><span>Surat Rujukan</span></button>
           <button type="button" role="menuitem" class="btn-bt105" data-on-click="openBt105Modal" data-args='[]'><span>PER.SS-BT 105</span></button>
+          <button type="button" role="menuitem" class="btn-bt105" data-on-click="openConsentModal" data-args='[]'><span>Blood Transfusion Consent</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#0d9488; color:#f0fdfa;" data-on-click="openFisioterapiModal" data-args='[]'><span>Physiotherapy Referral</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#7c3aed; color:#f5f3ff;" data-on-click="openSerialModal" data-args='[]'><span>Serial Chart (Labs)</span></button>
           <button type="button" role="menuitem" class="btn-bt105" style="background:#475569; color:#f8fafc;" data-on-click="openEdFormsModal" data-args='[]'><span>ED forms</span></button>
@@ -5735,6 +5736,167 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   </div>
 
   <!-- =======================================================
+       BLOOD TRANSFUSION CONSENT (PDN 1/2005) MODAL
+       ======================================================= -->
+  <div id="consentModal" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Blood Transfusion Consent <span class="badge" style="background:#b91c1c; color:#fef2f2;">PDN 1/2005</span></h2>
+          <p>Borang Persetujuan Pemindahan Darah atau Komponen Darah • Auto-filled demographics • Vector PDF Output</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closeConsentModal" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+
+      <!-- Mobile View Toggle -->
+      <div class="mobile-view-toggle" style="padding: 10px 14px 0 14px;">
+        <button type="button" id="consentMobileFormBtn" class="chip-btn active" data-on-click="toggleConsentMobileView" data-args='["form"]'>Edit Form</button>
+        <button type="button" id="consentMobilePrevBtn" class="chip-btn" data-on-click="toggleConsentMobileView" data-args='["preview"]'>Live PDF Preview</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Left: Form Input Pane -->
+        <div class="modal-form-pane" id="consentFormPane">
+
+          <div class="form-card">
+            <div class="form-card-title">
+              <span>Patient</span>
+              <span style="font-size:11px; text-transform:none; color:var(--muted)">Auto-filled from clerking</span>
+            </div>
+
+            <div class="pat-field">
+              <label for="consent_patientName">Name</label>
+              <input type="text" id="consent_patientName" placeholder="Full patient name (will be printed UPPERCASE)">
+            </div>
+
+            <div class="grid-pat-3">
+              <div class="pat-field">
+                <label for="consent_patientID">IC. No / Passport</label>
+                <input type="text" id="consent_patientID" placeholder="e.g. 900101-01-4234">
+              </div>
+              <div class="pat-field">
+                <label for="consent_patientAge">Age</label>
+                <input type="text" id="consent_patientAge" placeholder="e.g. 36y">
+              </div>
+              <div class="pat-field">
+                <label for="consent_tarikh">Date</label>
+                <input type="text" id="consent_tarikh" placeholder="DD/MM/YYYY">
+              </div>
+            </div>
+
+            <div class="grid-pat-2">
+              <div class="pat-field">
+                <label>Jantina / Gender</label>
+                <div class="radio-pill-group">
+                  <label>
+                    <input type="radio" name="consent_gender" id="consent_gender_m" value="male">
+                    <span>Male (Lelaki)</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="consent_gender" id="consent_gender_f" value="female">
+                    <span>Female (Perempuan)</span>
+                  </label>
+                </div>
+              </div>
+              <div class="pat-field">
+                <label for="consent_patientAddress">Address</label>
+                <input type="text" id="consent_patientAddress" placeholder="Patient&#39;s home address">
+              </div>
+            </div>
+
+          </div>
+
+          <div class="form-card">
+            <div class="form-card-title">
+              <span>Attending Doctor</span>
+              <span style="font-size:11px; text-transform:none; color:var(--muted)">Name from your saved profile</span>
+            </div>
+
+            <div class="grid-pat-2">
+              <div class="pat-field">
+                <label for="consent_namaDoktor">Name</label>
+                <input type="text" id="consent_namaDoktor" placeholder="Without &quot;Dr.&quot; (already printed)">
+              </div>
+              <div class="pat-field">
+                <label for="consent_kpDoktor">IC. No</label>
+                <input type="text" id="consent_kpDoktor" placeholder="Doctor&#39;s IC">
+              </div>
+            </div>
+
+          </div>
+
+          <div class="form-card">
+            <div class="form-card-title">
+              <span>Next of Kin / Guardian</span>
+              <span style="font-size:11px; text-transform:none; color:var(--muted)">Only if someone signs for the patient</span>
+            </div>
+
+            <div class="grid-pat-2">
+              <div class="pat-field">
+                <label for="consent_namaWaris">Name</label>
+                <input type="text" id="consent_namaWaris" placeholder="Parent / guardian / spouse / relative">
+              </div>
+              <div class="pat-field">
+                <label for="consent_kpWaris">IC. No</label>
+                <input type="text" id="consent_kpWaris" placeholder="Their IC">
+              </div>
+            </div>
+
+          </div>
+
+          <div class="form-card">
+            <div class="form-card-title">
+              <span>Witness</span>
+              <span style="font-size:11px; text-transform:none; color:var(--muted)">Can be left blank and written by hand</span>
+            </div>
+
+            <div class="grid-pat-2">
+              <div class="pat-field">
+                <label for="consent_namaSaksi">Name</label>
+                <input type="text" id="consent_namaSaksi" placeholder="Witness name">
+              </div>
+              <div class="pat-field">
+                <label for="consent_kpSaksi">IC. No</label>
+                <input type="text" id="consent_kpSaksi" placeholder="Witness IC">
+              </div>
+            </div>
+
+            <p style="font-size:12px; color:var(--muted); margin:0;">By pen after printing: the signatures, and striking out the words marked * that do not apply (patient / parent / guardian / spouse / relative).</p>
+          </div>
+
+        </div>
+
+        <!-- Right: Live PDF Preview Pane -->
+        <div class="modal-preview-pane" id="consentPreviewPane">
+          <div class="preview-toolbar">
+            <span>Live Blood Transfusion Consent Preview</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary" style="font-size:11px; padding:5px 10px;" data-on-click="refreshConsentPreview" data-args='[]'><span>Update</span> <svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
+            </div>
+          </div>
+          <div class="preview-frame-wrap">
+            <div id="consentCanvasContainer" class="pdf-canvas-container"></div>
+            <iframe id="consentPreviewFrame" class="preview-frame" title="Blood Transfusion Consent PDF Live Preview" style="display:none;"></iframe>
+            <div id="consentPreviewLoading" class="preview-loading">Generating Vector PDF...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" data-on-click="closeConsentModal" data-args='[]'>Close</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" data-on-click="openOrShareConsentPdf" data-args='[]'><span>Share / Open</span> <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></button>
+          <button type="button" class="btn-secondary" data-on-click="printConsentPdf" data-args='[]'><span>Print</span> <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
+          <button type="button" class="btn-bt105" data-on-click="downloadConsentPdf" data-args='[]'><span>Download Filled PDF</span> <svg class="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================
        SERIAL CHART FOR ROUTINE INVESTIGATIONS (BOR.HDU.SEJ/09) MODAL
        ======================================================= -->
   <div id="serialModal" class="modal-backdrop">
@@ -6080,6 +6242,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <script src="./assets/js/13-exam-map.js"></script>
   <script src="./assets/js/14-forms-menu.js"></script>
   <script src="./assets/js/15-form-fisioterapi.js"></script>
+  <script src="./assets/js/25-form-consent.js"></script>
   <script src="./assets/js/19-form-serial.js"></script>
   <script src="./assets/js/20-pc-helper.js"></script>
   <script src="./assets/js/21-results-watch.js"></script>

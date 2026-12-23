@@ -546,6 +546,29 @@ function openOrShareFisioterapiPdf() { return getFisioterapiManager().shareOrOpe
 function printFisioterapiPdf() { return getFisioterapiManager().print(); }
 function toggleFisioterapiMobileView(view) { return toggleMobilePane('fisio', view, refreshFisioterapiPreview); }
 
+let consentManager;
+
+function getConsentManager() {
+  if (!consentManager) {
+    consentManager = new FormPreviewManager({
+      loadingId: 'consentPreviewLoading',
+      canvasContainerId: 'consentCanvasContainer',
+      frameId: 'consentPreviewFrame',
+      filenamePrefix: 'Blood_Transfusion_Consent',
+      getFormData: getConsentFormData,
+      generatePdfBlob: generateConsentPdfBlob
+    });
+  }
+  return consentManager;
+}
+
+function refreshConsentPreview() { return getConsentManager().refresh(); }
+function debouncedConsentRefresh() { return getConsentManager().debounceRefresh(); }
+function downloadConsentPdf() { return getConsentManager().download(); }
+function openOrShareConsentPdf() { return getConsentManager().shareOrOpen(); }
+function printConsentPdf() { return getConsentManager().print(); }
+function toggleConsentMobileView(view) { return toggleMobilePane('consent', view, refreshConsentPreview); }
+
 let serialManager;
 
 function getSerialManager() {
