@@ -1542,17 +1542,9 @@
        ======================================================= */
     @media print {
       @page { size: A4; margin: 0; }
-      header,
-      .main-collapsible,
-      .collapsible,
-      .button-row,
-      .clear-btn,
-      .modal-backdrop,
-      #toast,
-      #main-sections,
-      .btn-theme-toggle,
-      #installAppBtn,
-      #docHeaderRow {
+      /* Hide everything but the note, so parts added to the page later never print. iframe = the form PDF print frame. */
+      html[data-theme] body > :not(.output-container):not(iframe),
+      html[data-theme] body > .output-container > :not(#notesPrintPages) {
         display: none !important;
       }
       body, html {
@@ -1569,12 +1561,6 @@
         background: transparent !important;
         padding: 0 !important;
         max-width: 100% !important;
-      }
-      .output-header {
-        display: none !important;
-      }
-      #docArea {
-        display: none !important;
       }
       /* Same pages as the PDF export: positions come from layoutNotePages */
       #notesPrintPages {
@@ -3552,7 +3538,6 @@
         border-radius: 0;
         padding: 0 !important;
       }
-      #noteGrip { display: none !important; }
     }
 
     /* ---------- Installed app: clear the notch and home indicator ---------- */
