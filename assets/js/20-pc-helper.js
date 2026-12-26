@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Order bloods. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.12.25.2';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.12.26.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';
@@ -55,16 +55,14 @@ function openPcHelperSetup() {
   showToast('Opening Setup on this PC... (needs the PC helper, version 2026.11.25.2 or newer)', 5000);
 }
 
-// Sends the patient's eHIS ID when ED Doc has one, so the picker's background option
-// (order + Record Collection + Dispatch, hidden) needs no typing.
+// The patient is picked from the ED list in the helper's window, never taken from ED Doc's page.
 function orderBloods() {
-  const id = (document.getElementById('patientHospitalID')?.value || '').trim().toUpperCase();
-  window.location.href = /^[A-Z]{2}\d{6,10}$/.test(id) ? 'eddoc-ehis://order/' + id : 'eddoc-ehis://order';
+  window.location.href = 'eddoc-ehis://order';
   showToast('Opening the order picker on this PC... (needs the PC helper)', 5000);
 }
 
 // TTO (home medicines): the helper's drug-set picker releases them to pharmacy in a hidden eHIS chart.
-// Same ID rule as Order bloods; an open eHIS chart still wins on the PC.
+// Sends the patient's eHIS ID when ED Doc has one; an open eHIS chart still wins on the PC.
 function orderTto() {
   const id = (document.getElementById('patientHospitalID')?.value || '').trim().toUpperCase();
   window.location.href = /^[A-Z]{2}\d{6,10}$/.test(id) ? 'eddoc-ehis://tto/' + id : 'eddoc-ehis://tto';

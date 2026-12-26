@@ -18,10 +18,8 @@ vm.runInContext('pcHelperOutdatedShown = false', ctx);
 ctx.document.getElementById = (id) => id === 'toast' ? { textContent: 'Imported from eHIS: A (B).', classList: { contains: () => true } } : null;
 ctx.chk({});
 assert.ok(toasts[2].startsWith('Imported from eHIS: A (B). The PC helper'), 'import message kept: ' + toasts[2]);
-// Order bloods passes the eHIS patient ID only when it looks like one
+// Order bloods never sends ED Doc's patient (picked from the ED list on the PC); TTO sends an ID that looks like one
 ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); vm.runInContext('orderBloods()', ctx);
-assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order/LD00000011');
-ctx.document.getElementById = () => ({ value: 'RN 12/26' }); vm.runInContext('orderBloods()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
 ctx.document.getElementById = () => ({ value: ' ld00000012 ' }); vm.runInContext('orderTto()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto/LD00000012');
