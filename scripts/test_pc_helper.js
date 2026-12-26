@@ -18,13 +18,9 @@ vm.runInContext('pcHelperOutdatedShown = false', ctx);
 ctx.document.getElementById = (id) => id === 'toast' ? { textContent: 'Imported from eHIS: A (B).', classList: { contains: () => true } } : null;
 ctx.chk({});
 assert.ok(toasts[2].startsWith('Imported from eHIS: A (B). The PC helper'), 'import message kept: ' + toasts[2]);
-// Order bloods never sends ED Doc's patient (picked from the ED list on the PC); TTO sends an ID that looks like one
-ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); vm.runInContext('orderBloods()', ctx);
+// Orders never sends ED Doc's patient: it is picked from the ED list on the PC
+ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); vm.runInContext('openOrders()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
-ctx.document.getElementById = () => ({ value: ' ld00000012 ' }); vm.runInContext('orderTto()', ctx);
-assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto/LD00000012');
-ctx.document.getElementById = () => ({ value: '' }); vm.runInContext('orderTto()', ctx);
-assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://tto');
 // Plan numbering: "1. " is stripped, a leading decimal dose is not (0.9% must not become 9%)
 const notes = fs.readFileSync(__dirname + '/../assets/js/03-clinical-notes.js', 'utf8');
 const lt = notes.slice(notes.indexOf('function lineTokens('), notes.indexOf('function toggleSingleChip('));

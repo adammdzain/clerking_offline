@@ -3620,8 +3620,7 @@
         <button type="button" class="btn-secondary forms-menu-btn" id="ehisMenuBtn" aria-haspopup="true" aria-expanded="false" data-on-click="toggleFormsMenu" data-args='[{"event": true}]'><span>eHIS</span><span class="rw-badge" id="rwBadge" hidden></span> <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
         <div class="forms-menu-list" role="menu">
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openEhis" data-args='[]' title="Logs in to eHIS on this PC and opens the ED patient list (needs the PC helper)"><span>Open eHIS</span></button>
-          <button type="button" role="menuitem" class="btn-secondary" data-on-click="orderBloods" data-args='[]' title="Pick a patient from the live ED list and your order sets on this PC: orders, records collection and dispatch by itself, or ticks the tests in the open eHIS chart and stops on Place Order (needs the PC helper)"><span>Order bloods</span></button>
-          <button type="button" role="menuitem" class="btn-secondary" data-on-click="orderTto" data-args='[]' title="TTO (home medicines) picker on this PC: drug sets you can edit; releases them to pharmacy in a hidden eHIS chart, stopping on any eHIS warning (needs the PC helper)"><span>TTO (home meds)</span></button>
+          <button type="button" role="menuitem" class="btn-secondary" data-on-click="openOrders" data-args='[]' title="Bloods and TTO in one window on this PC: pick a patient from the live ED list, then send your order sets (with collection and dispatch) or your TTO drug sets (needs the PC helper)"><span>Orders (bloods, TTO)</span></button>
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openPcHelperModal" data-args='[]'><span>PC helper (install)</span></button>
           <button type="button" role="menuitem" class="btn-secondary" data-on-click="openResultsWatchModal" data-args='[]' title="New eHIS results for the patients you track, here and on your phone"><span>Results tracker</span><span class="rw-badge" id="rwMenuBadge" hidden></span></button>
         </div>
@@ -6112,7 +6111,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
       <div class="modal-header">
         <div class="modal-title-group">
           <h2>PC helper for eHIS</h2>
-          <p>Needed once per work PC for Open eHIS, Get from eHIS, Order bloods and Serial Chart labs</p>
+          <p>Needed once per work PC for Open eHIS, Get from eHIS, Orders (bloods, TTO) and Serial Chart labs</p>
         </div>
         <button type="button" class="modal-close-btn" data-on-click="closePcHelperModal" data-args='[]' aria-label="Close">&times;</button>
       </div>
@@ -6144,13 +6143,15 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             <button type="button" class="btn-secondary" data-on-click="openPcHelperSetup" data-args='[]'><span>Open Setup on this PC</span></button>
             <span id="pcHelperStatus" role="status" style="font-size:12.5px;"></span>
           </div>
-          <p style="margin:0; font-size:12px; color:var(--muted)"><b>Check this PC</b> only looks at the helper version. <b>Full check</b> opens a window on this PC that tests everything: files, connections, saved logins, reading eHIS, and a dry run of Order bloods and TTO (nothing is ordered). The result stays on that screen, without patient details.</p>
+          <p style="margin:0; font-size:12px; color:var(--muted)"><b>Check this PC</b> only looks at the helper version. <b>Full check</b> opens a window on this PC that tests everything: files, connections, saved logins, reading eHIS, and a dry run of bloods and TTO (nothing is ordered). The result stays on that screen, without patient details.</p>
           <p style="margin:0; font-size:12px; color:var(--muted)">Open Setup to change the saved eHIS login, edit order sets, repair or uninstall (helper version 2026.11.25.2 or newer).</p>
         </div>
         <div class="form-card">
-          <div class="form-card-title"><span>Order bloods</span></div>
-          <p style="margin:0; font-size:12.5px; line-height:1.5;">Log in to eHIS, then click <b>eHIS</b> &gt; <b>Order bloods</b> (top right). The window lists the patients in ED now. Click the patient, pick sets and tests, then <b>Order + collect + dispatch</b>, only when the <b>samples are already taken</b>. It asks first with the patient's name, then places the URGENT order and records <b>Collection</b> and <b>Dispatch</b> (By Hand, now, under the eHIS login) in a hidden eHIS window, and shows a message when done.</p>
+          <div class="form-card-title"><span>Orders (bloods, TTO)</span></div>
+          <p style="margin:0; font-size:12.5px; line-height:1.5;">Log in to eHIS, then click <b>eHIS</b> &gt; <b>Orders</b> (top right). The window lists the patients in ED who arrived in the last 2 days (tick <b>Show checked-out</b> for the others). Click the patient, then use one tab.</p>
+          <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;"><b>Bloods:</b> pick sets and tests, then <b>Order + collect + dispatch</b>, only when the <b>samples are already taken</b>. It asks first with the patient's name, then places the URGENT order and records <b>Collection</b> and <b>Dispatch</b> (By Hand, now, under the eHIS login) in a hidden eHIS window, and shows a message when done.</p>
           <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;"><b>Admitted patient, or samples not taken yet?</b> Open the chart in eHIS first and click <b>Use the open chart</b> in the same window. It ticks the tests and stops on the <b>Place Order</b> screen with priority URGENT. Check the lines and click <b>Record</b> yourself.</p>
+          <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;"><b>TTO:</b> pick drug sets, check each dose, frequency and days, then <b>Release to pharmacy</b>. It asks first with the patient's name, then sends them in a hidden eHIS window. Any eHIS warning (allergy, duplicate, dose limit) stops it before anything is released.</p>
           <p style="margin:6px 0 0; font-size:12.5px; line-height:1.5;">Updates: the order window and ED Doc tell you when this PC's helper is out of date. Download the installer above, extract it and double-click Setup, then Update.</p>
         </div>
       </div>
