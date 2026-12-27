@@ -123,7 +123,7 @@ function poRenderTests() {
   poEl('poWho').textContent = `${poPt.name}, ${poPt.age} ${poPt.sex}, ${poPt.id}`;
   poEl('poSetList').innerHTML = poList.sets.map(s => `<label class="po-tick"><input type="checkbox" data-on-change="poSet" data-args="${rwEsc(JSON.stringify([s.name, { thisChecked: true }]))}"${poSets.has(s.name) ? ' checked' : ''}> ${rwEsc(s.name)}</label>`).join('');
   poEl('poTestList').innerHTML = [...poTests].map(t => `<div class="po-test"><span>${rwEsc(t)}</span><button type="button" class="btn-secondary" data-on-click="poRemove" data-args="${poArgs(t)}" aria-label="Remove ${rwEsc(t)}"><span>Remove</span></button></div>`).join('') || '<p style="font-size:13px; margin:0;">No tests yet: tick a set or add a test.</p>';
-  poEl('poAdd').innerHTML = '<option value="">Add a test...</option>' + poList.tests.filter(t => !poTests.has(t)).map(t => `<option>${rwEsc(t)}</option>`).join('');
+  poEl('poAdd').value = ''; poFindTest('');
   poEl('poNext').disabled = !poTests.size;
 }
 const poOf = (name) => (poList.sets.find(s => s.name === name) || { tests: [] }).tests;
@@ -136,7 +136,12 @@ function poSet(name, on) {
   }
   poRenderTests();
 }
-function poAddTest(t) { if (t) poTests.add(t); poRenderTests(); }
+function poFindTest(text) {
+  const f = text.trim().toLowerCase(), m = f.length < 2 ? [] : poList.tests.filter(t => !poTests.has(t) && t.toLowerCase().includes(f));
+  poEl('poAddList').innerHTML = m.slice(0, 20).map(t => `<button type="button" class="po-row" data-on-click="poAddTest" data-args="${poArgs(t)}">${rwEsc(t)}</button>`).join('')
+    + (m.length > 20 ? `<p style="font-size:13px;">${m.length - 20} more. Type more of the name.</p>` : f.length > 1 && !m.length ? '<p style="font-size:13px;">No test to add has this in its name.</p>' : '');
+}
+function poAddTest(t) { poTests.add(t); poRenderTests(); }
 function poRemove(t) { poTests.delete(t); poRenderTests(); }
 function poBack() { poPrep = null; poSay(''); if (!poEl('poConfirm').hidden) { poShow('Tests'); poRenderTests(); } else { poPt = null; poShow('List'); poRenderRows(); } }
 

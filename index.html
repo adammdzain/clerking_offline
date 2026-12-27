@@ -6142,7 +6142,8 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
           <p id="poWho" style="font-size:16px; font-weight:700; margin:0 0 10px;"></p>
           <div class="form-card"><div class="form-card-title"><span>Sets</span></div><div id="poSetList"></div></div>
           <div class="form-card"><div class="form-card-title"><span>Tests to order</span></div><div id="poTestList"></div>
-            <select id="poAdd" aria-label="Add a test" style="width:100%; min-height:44px; margin-top:8px; font-size:16px;" data-on-change="poAddTest" data-args='[{"thisValue": true}]'></select></div>
+            <input type="search" id="poAdd" aria-label="Add a test" placeholder="Add a test: type part of its name" autocomplete="off" style="width:100%; min-height:44px; margin:8px 0; font-size:16px;" data-on-input="poFindTest" data-args='[{"thisValue": true}]'>
+            <div id="poAddList"></div></div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn-secondary po-big" data-on-click="poBack" data-args='[]'><span>Back</span></button>
             <button type="button" class="btn-bt105 po-big" id="poNext" style="flex:1;" data-on-click="poReview" data-args='[]'><span>Review order</span></button>

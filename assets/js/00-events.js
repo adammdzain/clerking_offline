@@ -48,7 +48,7 @@
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
     'mpOpen', 'mpNew', 'mpDelete', 'mpKeep', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
-    'closePhoneOrders', 'poKey', 'poLoad', 'poFind', 'poPick', 'poSet', 'poAddTest', 'poRemove', 'poBack', 'poReview', 'poSend', 'poStart',
+    'closePhoneOrders', 'poKey', 'poLoad', 'poFind', 'poPick', 'poSet', 'poFindTest', 'poAddTest', 'poRemove', 'poBack', 'poReview', 'poSend', 'poStart',
     // schema_editor.html and schema-editor.js
     'addChips', 'addChipGroup', 'renameChipGroup', 'moveChipGroup', 'deleteChipGroup', 'chooseSetupFile', 'closeAddModal', 'closeChipModal', 'deleteChip', 'deleteField',
     'deleteSubmenu', 'downloadTemplatesFile', 'loadSetupFile', 'moveChip', 'moveField',
