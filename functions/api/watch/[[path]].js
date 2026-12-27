@@ -14,14 +14,10 @@
 //   PUT    /api/watch/state[?notify=1]  { at, pc, err, new, items }
 import { json, getSession, accountAllowed, sha256, audit, deviceName, randomToken, purgeOld, KEEP_MS } from '../../../lib/session.js';
 import { vapidKeys, notifyUser, PUSH_HOSTS } from '../../../lib/push.js';
+import { linkEnds, linkOver } from '../../../lib/watcher.js';
 
 const MAX_STATE = 2000000;
 const LD = /^[A-Z]{2}\d{6,10}$/, SEEN_KEEP_MS = 3 * 24 * 3600 * 1000;
-// A PC's link token ends 30 days after linking (Set up on this PC again to renew), or after 7 days
-// without a check (PC gone). A token copied off a PC cannot feed results to the doctor for long.
-const LINK_MAX_MS = 30 * 24 * 3600 * 1000, LINK_IDLE_MS = 7 * 24 * 3600 * 1000;
-const linkEnds = (w) => w.created_at + LINK_MAX_MS;
-const linkOver = (w, now) => now > linkEnds(w) || now - Math.max(w.last_seen || 0, w.created_at) > LINK_IDLE_MS;
 
 // The account's linked PC, or null; ended links are removed here. A link no PC has used yet (Set up on
 // this PC pressed, the PC still asking the doctor) waits behind the PC that is checking.

@@ -2872,6 +2872,15 @@
     html[data-theme] body .toast .toast-action, html[data-theme] body .toast .toast-action:hover { color:inherit !important; background:transparent !important; border:0 !important; font-size:inherit !important; font-weight:700 !important; }
     @media (max-width: 600px) { .mp-bar { flex-wrap:wrap; row-gap:4px; } .mp-tabs { flex:1 0 100%; } .mp-status { margin-left:auto; } }
     .mp-status, .mp-empty { font-size:12px; color:var(--muted); white-space:nowrap; }
+    .po-row { display:flex; gap:10px; align-items:center; justify-content:flex-start; width:100%; min-height:56px; margin:0 0 8px; padding:10px; border:1px solid var(--border); border-radius:10px; background:transparent; color:var(--text); font:inherit; font-size:14px; line-height:1.4; text-align:left; cursor:pointer; }
+    .po-tri { flex:none; width:84px; padding:4px; border-radius:6px; background:#e5e7eb; color:#111; font-size:12px; font-weight:600; text-align:center; overflow-wrap:anywhere; }
+    .po-red { background:#fca5a5; } .po-yellow { background:#fde68a; } .po-green { background:#bbf7d0; }
+    .po-name { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere; }
+    .po-tick { display:flex; gap:10px; align-items:center; min-height:44px; font-size:15px; }
+    .po-tick input { width:20px; height:20px; flex:none; margin:0; }
+    .po-test { display:flex; gap:8px; align-items:center; justify-content:space-between; min-height:44px; border-top:1px solid var(--border); font-size:15px; overflow-wrap:anywhere; }
+    #phoneOrdersModal [hidden] { display:none !important; }
+    #phoneOrdersModal .po-big { min-height:48px; font-size:15px; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
     .rw-row { display:flex; flex-direction:row; gap:8px; align-items:center; padding:10px; }
     .rw-detail { padding:0 10px 10px; font-size:13px; }
@@ -6106,6 +6115,55 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
     </div>
   </div>
 
+  <div id="phoneOrdersModal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width:560px; height:auto; max-height:94vh;">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Order bloods</h2>
+          <p>Sent to your work PC, which places the order in eHIS</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-on-click="closePhoneOrders" data-args='[]' aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form-pane" style="padding:16px; overflow-y:auto;">
+        <p id="poStatus" role="status" style="font-size:14px; margin:0 0 10px;"></p>
+        <div id="poSetup" hidden>
+          <p style="font-size:14px; margin:0 0 10px;">Each order is confirmed with this phone's fingerprint or screen lock. Set it up once. Only one phone can order: setting up another replaces this one.</p>
+          <p id="poFresh" style="font-size:14px; margin:0 0 10px; color:var(--danger, #dc2626);">For safety, sign out of ED Doc and sign in again first, then come back here within 10 minutes.</p>
+          <button type="button" class="btn-bt105 po-big" id="poKeyBtn" data-on-click="poKey" data-args='[]'><span>Set up fingerprint</span></button>
+        </div>
+        <div id="poList" hidden>
+          <div style="display:flex; gap:8px; margin:0 0 10px;">
+            <input type="search" id="poFind" aria-label="Find by name or ID" placeholder="Find by name or ID" autocomplete="off" style="flex:1; min-width:0; min-height:44px; font-size:16px;" data-on-input="poFind" data-args='[{"thisValue": true}]'>
+            <button type="button" class="btn-secondary po-big" data-on-click="poLoad" data-args='[]'><span>Refresh</span></button>
+          </div>
+          <div id="poRows"></div>
+        </div>
+        <div id="poTests" hidden>
+          <p id="poWho" style="font-size:16px; font-weight:700; margin:0 0 10px;"></p>
+          <div class="form-card"><div class="form-card-title"><span>Sets</span></div><div id="poSetList"></div></div>
+          <div class="form-card"><div class="form-card-title"><span>Tests to order</span></div><div id="poTestList"></div>
+            <select id="poAdd" aria-label="Add a test" style="width:100%; min-height:44px; margin-top:8px; font-size:16px;" data-on-change="poAddTest" data-args='[{"thisValue": true}]'></select></div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-secondary po-big" data-on-click="poBack" data-args='[]'><span>Back</span></button>
+            <button type="button" class="btn-bt105 po-big" id="poNext" style="flex:1;" data-on-click="poReview" data-args='[]'><span>Review order</span></button>
+          </div>
+        </div>
+        <div id="poConfirm" hidden>
+          <div class="form-card" id="poOrder" style="font-size:15px;"></div>
+          <p style="font-size:15px; margin:0 0 10px; color:var(--danger, #dc2626);"><b>Only if the samples are ALREADY TAKEN.</b></p>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-secondary po-big" data-on-click="poBack" data-args='[]'><span>Back</span></button>
+            <button type="button" class="btn-bt105 po-big" style="flex:1;" data-on-click="poSend" data-args='[{"this": true}]'><span>Confirm with fingerprint</span></button>
+          </div>
+        </div>
+        <div id="poResult" hidden>
+          <p id="poAnswer" role="status" style="font-size:15px; white-space:pre-line; overflow-wrap:anywhere; margin:0 0 12px;"></p>
+          <button type="button" class="btn-secondary po-big" id="poAgain" data-on-click="poStart" data-args='[]' hidden><span>New order</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="pcHelperModal" class="modal-backdrop">
     <div class="modal-dialog" style="max-width:640px; height:auto; max-height:94vh;">
       <div class="modal-header">
@@ -6232,6 +6290,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
   <script src="./assets/js/19-form-serial.js"></script>
   <script src="./assets/js/20-pc-helper.js"></script>
   <script src="./assets/js/21-results-watch.js"></script>
+  <script src="./assets/js/26-phone-orders.js"></script>
   <script src="./assets/js/22-account.js"></script>
   <script src="./assets/js/23-my-patients.js"></script>
   <script src="./assets/js/16-case-board.js"></script>

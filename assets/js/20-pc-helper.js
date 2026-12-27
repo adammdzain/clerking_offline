@@ -3,7 +3,7 @@
    helper on this PC) and the eHIS menu's Open eHIS and Orders. The helper itself is pc-helper/ in
    the repo; scripts/build_dist.py zips it into downloads/eddoc-pc-helper.zip.
    ======================================================= */
-const EHIS_HELPER_VERSION = '2026.12.27.1';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
+const EHIS_HELPER_VERSION = '2026.12.27.2';   // keep equal to $HelperVersion in pc-helper/ehis-to-eddoc.ps1 (build checks)
 
 function openPcHelperModal() {
   document.getElementById('pcHelperStatus').textContent = '';
@@ -57,6 +57,7 @@ function openPcHelperSetup() {
 
 // One window on the PC for bloods and TTO. The patient is picked from its ED list, never taken from ED Doc's page.
 function openOrders() {
+  if (!/Windows/.test(navigator.userAgent)) return openPhoneOrders();   // phone: 26-phone-orders.js
   window.location.href = 'eddoc-ehis://order';
   showToast('Opening Orders on this PC... (needs the PC helper)', 5000);
 }

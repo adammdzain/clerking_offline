@@ -19,8 +19,11 @@ ctx.document.getElementById = (id) => id === 'toast' ? { textContent: 'Imported 
 ctx.chk({});
 assert.ok(toasts[2].startsWith('Imported from eHIS: A (B). The PC helper'), 'import message kept: ' + toasts[2]);
 // Orders never sends ED Doc's patient: it is picked from the ED list on the PC
-ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); vm.runInContext('openOrders()', ctx);
+ctx.document.getElementById = () => ({ value: ' ld00000011 ' }); ctx.navigator = { userAgent: 'Windows NT 6.1' }; vm.runInContext('openOrders()', ctx);
 assert.strictEqual(ctx.window.location.href, 'eddoc-ehis://order');
+// on a phone the same button opens the phone's own order window
+ctx.window.location.href = ''; ctx.navigator = { userAgent: 'Linux; Android 16' }; ctx.openPhoneOrders = () => { ctx.phone = true; }; vm.runInContext('openOrders()', ctx);
+assert.ok(ctx.phone && !ctx.window.location.href);
 // Plan numbering: "1. " is stripped, a leading decimal dose is not (0.9% must not become 9%)
 const notes = fs.readFileSync(__dirname + '/../assets/js/03-clinical-notes.js', 'utf8');
 const lt = notes.slice(notes.indexOf('function lineTokens('), notes.indexOf('function toggleSingleChip('));

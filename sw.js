@@ -47,6 +47,7 @@ const CORE_ASSETS = [
   './assets/js/23-my-patients.js',
   './assets/js/24-limb-neuro.js',
   './assets/js/25-form-consent.js',
+  './assets/js/26-phone-orders.js',
   './assets/fonts/hanken-grotesk-latin-wght-normal.woff2',
   './assets/icon-192.png',
   './assets/icon-512.png',
