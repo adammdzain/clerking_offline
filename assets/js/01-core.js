@@ -268,7 +268,8 @@ async function ensurePdfLibraries() {
 // scaled to fit and centred, so the preview, the download and the print are all true A4.
 async function saveAsA4(pdfDoc) {
   const A4_W = 595.28, A4_H = 841.89;
-  const pages = pdfDoc.getPages();
+  // shortcut: getPages() still lists a page dropped by removePage; slice only covers dropping from the end
+  const pages = pdfDoc.getPages().slice(0, pdfDoc.getPageCount());
   const isA4 = pages.every(p => {
     const { width, height } = p.getSize();
     return Math.abs(width - A4_W) < 2 && Math.abs(height - A4_H) < 2;

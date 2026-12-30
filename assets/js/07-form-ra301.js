@@ -355,25 +355,20 @@ async function generateRa301PdfBlob(data) {
   drawUpToTwoLines('Bahagian Pemeriksaan', data.bahagianPemeriksaan, 52, 412, 372, 9, true);
   drawUpToTwoLines('Komen', data.komen, 435, 412, 132, 8);
 
-  // Ringkasan Klinikal
+  // Ringkasan Klinikal: full width down to y 481 (1.5 cm stamp space above the signature line),
+  // then narrow beside the signature. Short lines are joined only when the notes do not fit.
   if (data.ringkasanKlinikal) {
-    let size = 7.5;
-    let lineHeight = 9.5;
-    let lines = wrapLines(data.ringkasanKlinikal, 345, size);
-    if (lines.length * lineHeight > 100) {
-      size = 6.5;
-      lineHeight = 8.2;
-      lines = wrapLines(data.ringkasanKlinikal, 345, size);
+    const joined = data.ringkasanKlinikal.split('\n').map(l => l.trim()).filter(Boolean).join(' | ').replaceAll(': | ', ': ');
+    let size, lineHeight, lines, fits;
+    for (const [text, s, lh] of [[data.ringkasanKlinikal, 7.5, 9.5], [data.ringkasanKlinikal, 6.5, 8.2], [joined, 7.5, 9.5], [joined, 6.5, 8.2]]) {
+      size = s;
+      lineHeight = lh;
+      lines = wrapText(text, t => font.widthOfTextAtSize(t, s), i => (444 + i * lh <= 481 ? 513 : 345));
+      fits = Math.floor((546 - 444) / lh) + 1;
+      if (lines.length <= fits) break;
     }
-    let curY = 444;
-    for (const line of lines) {
-      if (curY > 542) {
-        warnings.push(pdfCutWarning('Ringkasan Klinikal'));
-        break;
-      }
-      drawText(line, 52, curY, size);
-      curY += lineHeight;
-    }
+    if (lines.length > fits) warnings.push(pdfCutWarning('Ringkasan Klinikal'));
+    lines.slice(0, fits).forEach((line, i) => drawText(line, 52, 444 + i * lineHeight, size));
   }
 
   // Tandatangan Doktor & Tarikh/Masa
