@@ -99,6 +99,14 @@ assert.strictEqual(parseGemGases(gas, '').count, 0, 'no RN: no gases');
 const gAcc = [{ at: '2026-12-06T13:12', src: 'VENOUS', pid: '1026190001', name: 'A B', v: { PH: '7.30' } }];
 assert.strictEqual(parseGemGases(gAcc, 'LD00000013').count, 0, 'a specimen number that is not this patient\'s: dropped');
 assert.strictEqual(parseGemGases(gAcc, 'LD00000013', ['1026190001']).count, 1, 'gas keyed with this patient\'s VBG order label (seen live)');
+// order label scanned into the name box, RN mistyped (seen live 30 Dec 2026)
+const gName = [{ ...gAcc[0], pid: '999913', name: '1026190001 ALI' }];
+const gn = parseGemGases(gName, 'LD00000013', ['1026190001']);
+assert.strictEqual(gn.count, 1, 'order number in the name box');
+assert.ok(gn.who[0].startsWith('999913 1026190001 ALI - not this RN'), 'the RN as typed is shown');
+assert.ok(!parseGemGases([{ ...gName[0], pid: 'LD13' }], 'LD00000013', ['1026190001']).who[0].includes('not this RN'), 'right RN: no warning');
+assert.strictEqual(parseGemGases(gName, 'LD00000013', ['1026190002']).count, 0, "another patient's order number: dropped");
+assert.strictEqual(parseGemGases(gName, 'LD00000013').count, 0, 'mistyped RN, no order number known: dropped');
 assert.strictEqual(parseGemGases(undefined, 'LD00123456').count, 0);
 const gcols = [{ at: '2026-11-25T04:39', date: '25/11/2026', time: '04:39', cells: { HB: '14.5' }, src: { HB: '2026-11-25T04:39' } }];
 m = mergeSerialResults(gcols, g.results);

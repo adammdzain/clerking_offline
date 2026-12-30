@@ -175,18 +175,20 @@ function mergeSerialResults(cols, results) {
 const SERIAL_GAS = [['PH', 'BGPH'], ['PCO2', 'PCO2'], ['PO2', 'PO2'], ['HCO3-(C)', 'HCO3'], ['GLU', 'BGGLU'], ['LAC', 'LAC']];
 function gemIdDigits(id) { return String(id || '').trim().replace(/^[A-Za-z]+/, '').replace(/^0+/, ''); }
 // acc: this patient's eHIS specimen numbers (helper 2026.12.6.2+) - staff often scan the VBG/ABG
-// order label instead of typing the RN, so the gas carries that number.
+// order label, into the ID box or a name box, so the gas carries that number even when the RN is mistyped.
 function parseGemGases(gas, rn, acc) {
   const want = gemIdDigits(rn), results = [], who = new Set();
   const mineAcc = new Set((Array.isArray(acc) ? acc : []).map(a => String(a).trim()).filter(Boolean));
   let count = 0;
   for (const g of Array.isArray(gas) ? gas : []) {
-    if (!g || !want || (gemIdDigits(g.pid) !== want && !mineAcc.has(String(g.pid || '').trim())) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(g.at || '')) continue;
+    if (!g || !want) continue;
+    const byId = gemIdDigits(g.pid) === want || mineAcc.has(String(g.pid || '').trim());
+    if ((!byId && !String(g.name || '').split(/\s+/).some(w => mineAcc.has(w))) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(g.at || '')) continue;
     const draw = 'gas|' + g.at;
     const vals = SERIAL_GAS.filter(([n]) => g.v && g.v[n]).map(([n, key]) => ({ at: g.at, key, value: String(g.v[n]), draw }));
     if (!vals.length) continue;
     count++;
-    who.add(`${g.pid} ${g.name || ''}`.trim());
+    who.add(`${g.pid} ${g.name || ''}`.trim() + (byId ? '' : ' - not this RN, matched by its eHIS order number'));
     results.push({ at: g.at, key: 'BGTIME', value: serialTimeText(g.at) + (/arterial/i.test(g.src || '') ? ' ABG' : ''), draw }, ...vals);
   }
   return { results, count, who: [...who] };
@@ -508,7 +510,8 @@ function applyEhisLabs(d) {
   refreshSerialPreview();
   // the GEMweb name is shown so a wrong-patient match (same digits) is easy to spot
   const gasNote = d.gasError ? ` Blood gas: ${d.gasError}`
-    : gas.count ? ` Blood gas: ${gas.count} from GEMweb (${gas.who.join('; ')}).` : '';
+    : gas.count ? ` Blood gas: ${gas.count} from GEMweb (${gas.who.join('; ')}).`
+      : Array.isArray(d.gas) ? ' No blood gas on GEMweb for this RN in the last 72 hours.' : '';
   showToast((results.length || others.length || gas.count
     ? `${d.name || rn}: ${added} result${added === 1 ? '' : 's'} added${skipped ? `, ${skipped} already on the chart` : ''}.`
     : `${d.name || rn}: no lab results in the last 24 hours.`) + gasNote, gasNote ? 9000 : 5000);
