@@ -2879,6 +2879,11 @@
     .po-tick { display:flex; gap:10px; align-items:center; min-height:44px; font-size:15px; }
     .po-tick input { width:20px; height:20px; flex:none; margin:0; }
     .po-test { display:flex; gap:8px; align-items:center; justify-content:space-between; min-height:44px; border-top:1px solid var(--border); font-size:15px; overflow-wrap:anywhere; }
+    .po-out { background:#111; color:#fff; }
+    .po-drug { padding-bottom:8px; }
+    .po-dose { display:grid; grid-template-columns:1.3fr 1fr .7fr; gap:8px; }
+    .po-dose label { font-size:12px; min-width:0; }
+    .po-dose input, .po-dose select { display:block; width:100%; min-width:0; min-height:44px; margin:2px 0 0; font-size:16px; }
     #phoneOrdersModal [hidden] { display:none !important; }
     #phoneOrdersModal .po-big { min-height:48px; font-size:15px; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
@@ -6120,8 +6125,8 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
     <div class="modal-dialog" style="max-width:560px; height:auto; max-height:94vh;">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h2>Order bloods</h2>
-          <p>Sent to your work PC, which places the order in eHIS</p>
+          <h2>Orders</h2>
+          <p>Sent to your work PC, which places them in eHIS</p>
         </div>
         <button type="button" class="modal-close-btn" data-on-click="closePhoneOrders" data-args='[]' aria-label="Close">&times;</button>
       </div>
@@ -6133,6 +6138,10 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
           <button type="button" class="btn-bt105 po-big" id="poKeyBtn" data-on-click="poKey" data-args='[]'><span>Set up fingerprint</span></button>
         </div>
         <div id="poList" hidden>
+          <div role="radiogroup" aria-label="What to send" style="display:flex; gap:24px; margin:0 0 6px;">
+            <label class="po-tick"><input type="radio" name="poKind" id="poKindBloods" checked data-on-change="poPickKind" data-args='["bloods"]'> Bloods</label>
+            <label class="po-tick"><input type="radio" name="poKind" id="poKindTto" data-on-change="poPickKind" data-args='["tto"]'> TTO (home meds)</label>
+          </div>
           <div style="display:flex; gap:8px; margin:0 0 10px;">
             <input type="search" id="poFind" aria-label="Find by name or ID" placeholder="Find by name or ID" autocomplete="off" style="flex:1; min-width:0; min-height:44px; font-size:16px;" data-on-input="poFind" data-args='[{"thisValue": true}]'>
             <button type="button" class="btn-secondary po-big" data-on-click="poLoad" data-args='[]'><span>Refresh</span></button>
@@ -6150,9 +6159,20 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             <button type="button" class="btn-bt105 po-big" id="poNext" style="flex:1;" data-on-click="poReview" data-args='[]'><span>Review order</span></button>
           </div>
         </div>
+        <div id="poTto" hidden>
+          <p id="poTtoWho" style="font-size:16px; font-weight:700; margin:0 0 10px;"></p>
+          <div class="form-card"><div class="form-card-title"><span>Drugs to send</span></div><div id="poDrugList"></div>
+            <input type="search" id="poDrugAdd" aria-label="Add a drug" placeholder="Add a drug: type part of its name" autocomplete="off" style="width:100%; min-height:44px; margin:8px 0; font-size:16px;" data-on-input="poDrugFind" data-args='[{"thisValue": true}]'>
+            <div id="poDrugAddList"></div></div>
+          <div class="form-card"><div class="form-card-title"><span>Sets</span></div><div id="poTtoSets"></div></div>
+          <div style="display:flex; gap:8px; position:sticky; bottom:-16px; padding:8px 0; background:var(--panel);">
+            <button type="button" class="btn-secondary po-big" data-on-click="poBack" data-args='[]'><span>Back</span></button>
+            <button type="button" class="btn-bt105 po-big" id="poTtoNext" style="flex:1;" data-on-click="poReview" data-args='[]'><span>Review TTO</span></button>
+          </div>
+        </div>
         <div id="poConfirm" hidden>
           <div class="form-card" id="poOrder" style="font-size:15px;"></div>
-          <p style="font-size:15px; margin:0 0 10px; color:var(--danger, #dc2626);"><b>Only if the samples are ALREADY TAKEN.</b></p>
+          <p id="poTaken" style="font-size:15px; margin:0 0 10px; color:var(--danger, #dc2626);"><b>Only if the samples are ALREADY TAKEN.</b></p>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn-secondary po-big" data-on-click="poBack" data-args='[]'><span>Back</span></button>
             <button type="button" class="btn-bt105 po-big" style="flex:1;" data-on-click="poSend" data-args='[{"this": true}]'><span>Confirm with fingerprint</span></button>

@@ -49,6 +49,7 @@
     'mpOpen', 'mpNew', 'mpDelete', 'mpKeep', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',
     'rwSetUpPc', 'rwStopPc', 'rwEnablePush',
     'closePhoneOrders', 'poKey', 'poLoad', 'poFind', 'poPick', 'poSet', 'poFindTest', 'poAddTest', 'poRemove', 'poBack', 'poReview', 'poSend', 'poStart',
+    'poPickKind', 'poTtoSet', 'poDrugEdit', 'poDrugRemove', 'poDrugFind', 'poDrugPick',
     // schema_editor.html and schema-editor.js
     'addChips', 'addChipGroup', 'renameChipGroup', 'moveChipGroup', 'deleteChipGroup', 'chooseSetupFile', 'closeAddModal', 'closeChipModal', 'deleteChip', 'deleteField',
     'deleteSubmenu', 'downloadTemplatesFile', 'loadSetupFile', 'moveChip', 'moveField',

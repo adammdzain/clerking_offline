@@ -1,4 +1,4 @@
-// Blood orders from the doctor's phone. The phone asks, the linked work PC (pc-helper/ehis-watch.ps1 -Phone)
+// Orders (bloods, TTO = home medicines) from the doctor's phone. The phone asks, the linked work PC (pc-helper/ehis-watch.ps1 -Phone)
 // places the order in eHIS under the doctor's own saved login.
 // Doctor's own device (session cookie, "my own device" sign-ins only):
 //   GET  /api/orders/status            -> { pc, alive, key, fresh, job }
@@ -6,12 +6,13 @@
 //   POST /api/orders/key-save { id, credentialId, publicKey, clientDataJSON, authenticatorData }
 //   POST /api/orders/list { }          -> { id }   ask the PC for the ED list, its sets and tests
 //   GET  /api/orders/job?id=           -> { status, result }
-//   POST /api/orders/prepare { listId, enc, tests } -> { id, challenge, credentialId, order }
+//   POST /api/orders/prepare { listId, enc, tests | drugs: [{ drug, dose, freq, days, nm }] } -> { id, challenge, credentialId, order }
+//                                         nm = marked "not by mouth"; the PC releases nothing when eHIS's route does not agree
 //   POST /api/orders/confirm { id, credentialId, clientDataJSON, authenticatorData, signature }
 // The linked PC (Authorization: Bearer token):
 //   GET  /api/orders/next?pc=NAME      -> { job: { id, kind, data } | null }   + standby: the backup PC, not needed now
 //   POST /api/orders/result { id, ok, result }
-// An order can only name a visit and tests from a list the PC sent in the last 10 minutes; the passkey signs a
+// An order can only name a visit and tests (or drugs) from a list the PC sent in the last 10 minutes; the passkey signs a
 // challenge stored with that order, so what is confirmed cannot be changed afterwards. It is handed to the PC once,
 // and never later than 2 minutes after it was confirmed.
 import { json, getSession, accountAllowed, sha256, audit, randomToken, purgePhone, LIST_KEEP_MS } from '../../../lib/session.js';
@@ -116,13 +117,25 @@ export async function onRequest({ request, env, params }) {
     if (!key) return json({ error: 'Set up your fingerprint first.' }, 403);
     const l = await env.DB.prepare("SELECT result FROM phone_jobs WHERE id = ? AND user_id = ? AND kind = 'list' AND status = 'done' AND created_at >= ?").bind(String(b.listId || ''), s.userId, now - LIST_KEEP_MS).first();
     if (!l) return json({ error: 'That list is more than 10 minutes old. Load it again.' }, 409);
-    const list = parse(l.result, {}), p = (list.rows || []).find(r => r.enc === b.enc);
+    const list = parse(l.result, {}), tto = !!b.drugs;
+    if (tto && !list.tto) return json({ error: 'The PC helper on that PC is too old for TTO from the phone. Update it, or send the TTO on the PC.' }, 409);
+    const p = [...(list.rows || []), ...(tto && list.outRows || [])].find(r => r.enc === b.enc);   // checked-out patients: TTO only
     const tests = Array.isArray(b.tests) ? [...new Set(b.tests)] : [];
     if (!p || !/^LD\d{8}$/.test(p.id)) return json({ error: 'This patient cannot be ordered for from the phone. Use the PC.' }, 400);
-    if (!tests.length || tests.length > 60 || tests.some(t => !(list.tests || []).includes(t))) return json({ error: 'Choose at least one test from the list.' }, 400);
+    const text = (v) => String(v === undefined ? '' : v).trim();
+    const drugs = tto && Array.isArray(b.drugs) ? b.drugs.map(d => { d = Object(d); return { drug: text(d.drug), dose: text(d.dose), freq: text(d.freq).toUpperCase(), days: text(d.days), nm: d.nm === true }; }) : [];
+    if (tto) {
+      if (!drugs.length || drugs.length > 10) return json({ error: 'Choose 1 to 10 drugs.' }, 400);
+      // same rules as ParseLine in pc-helper/ehis-tto-tab.ps1
+      for (const d of drugs) {
+        const bad = !(list.tto.drugs || []).includes(d.drug) ? "is not in the PC's drug list" : !/^\d+(\.\d+)?\s*[A-Za-z]+$/.test(d.dose) || !(parseFloat(d.dose) > 0) ? 'the dose must look like 1000 MG'
+          : !/^[A-Z0-9]{2,6}$/.test(d.freq) ? 'choose a frequency' : !/^\d{1,2}$/.test(d.days) || +d.days < 1 ? 'days must be 1 to 99' : '';
+        if (bad) return json({ error: d.drug.slice(0, 80) + ': ' + bad + '.' }, 400);
+      }
+    } else if (!tests.length || tests.length > 60 || tests.some(t => !(list.tests || []).includes(t))) return json({ error: 'Choose at least one test from the list.' }, 400);
     if (await busy()) return json({ error: 'Your last order is still running. Wait for its answer.' }, 409);
     await env.DB.prepare("DELETE FROM phone_jobs WHERE user_id = ? AND kind = 'order' AND status = 'confirm'").bind(s.userId).run();
-    const order = { enc: p.enc, ld: p.id, name: p.name, age: p.age, sex: p.sex, at: p.at, by: list.by, tests }, challenge = randomToken();
+    const order = { enc: p.enc, ld: p.id, name: p.name, age: p.age, sex: p.sex, at: p.at, by: list.by, ...(tto ? { outAt: p.outAt || '', drugs } : { tests }) }, challenge = randomToken();
     return json({ id: await add('order', 'confirm', order, challenge), challenge, credentialId: key.cred_id, order });
   }
   if (route === 'confirm') {

@@ -67,7 +67,7 @@ function passkey() {
   assert.strictEqual((await call(2, 'next?pc=PC2')).job, null, "another doctor's PC gets nothing");
   assert.strictEqual((await call(1, 'next?pc=PC1')).job.kind, 'list'); assert.strictEqual((await call(1, 'next?pc=PC1')).job, null, 'taken once');
   assert.strictEqual((await call(2, 'result', { id: q.id, ok: true, result: {} })).status, 409);
-  const L = await list();
+  let L = await list();
   r = await call('p1', 'job?id=' + L); assert.strictEqual(r.status === 'done' || r.result.rows.length === 2, true);
   assert.strictEqual((await call('p2', 'job?id=' + L)).status, 404, "another doctor cannot read the list");
   assert.strictEqual((await call('p1', 'status')).alive, true);
@@ -92,6 +92,28 @@ function passkey() {
   assert.strictEqual((await call(1, 'result', { id: o.id, ok: true, result: { text: 'ordered' } })).status, 200);
   assert.strictEqual((await call(1, 'result', { id: o.id, ok: false, result: {} })).status, 409, 'answered once');
   r = await call('p1', 'status'); assert.deepStrictEqual([r.job.status, r.job.result.text], ['done', 'ordered']);
+
+  // TTO: drugs of the PC's own list only, each with a dose, frequency and days; checked-out patients for TTO only
+  {
+    const q = await call('p1', 'list', {}); await call(1, 'next?pc=PC1');
+    await call(1, 'result', { id: q.id, ok: true, result: { by: 'DRA', rows: [{ enc: '111', id: 'LD00000011', name: 'SITI' }], outRows: [{ enc: '333', id: 'LD00000033', name: 'ALI', outAt: '31/12/2026 10:00' }], sets: [], tests: ['RP'],
+      tto: { sets: [], drugs: ['Paracetamol 500mg Tab', 'Calamine Lotion BPC'], freqs: ['QID'] } } });
+    const D = { drug: 'Paracetamol 500mg Tab', dose: ' 1000 MG ', freq: 'qid', days: '3' };
+    const tto = (d, o = {}) => call('p1', 'prepare', { listId: q.id, enc: '333', drugs: d === undefined ? [D] : d, ...o });
+    assert.strictEqual((await call('p1', 'prepare', { listId: q.id, enc: '333', tests: ['RP'] })).status, 400, 'no bloods for a checked-out patient');
+    assert.strictEqual((await tto([D], { listId: L })).status, 409); assert.match((await tto([D], { listId: L })).error, /more than 10|too old/);
+    for (const [bad, why] of [[[], 'no drug'], [Array(11).fill(D), '11 drugs'], ['x', 'not a list'], [[null], 'null'], [[{ ...D, drug: 'Morphine' }], 'a drug that is not on the list'], [[{ ...D, dose: '0 MG' }], 'dose 0'], [[{ ...D, dose: '1000' }], 'no unit'],
+      [[{ ...D, dose: '1,5 G' }], 'comma'], [[{ ...D, dose: '1 MG" -x' }], 'quote'], [[{ ...D, freq: '' }], 'no frequency'], [[{ ...D, freq: 'Q;D' }], 'bad frequency'], [[{ ...D, days: '0' }], 'no days'], [[{ ...D, days: '100' }], '100 days'], [[D, { ...D, days: '' }], 'second line']])
+      assert.strictEqual((await tto(bad)).status, 400, why);
+    const p = await tto([{ ...D, dose: '7.5 mL' }, { drug: 'Calamine Lotion BPC', dose: '1 APP', freq: 'BD', days: 7, nm: true, extra: 'x' }]);
+    assert.deepStrictEqual(p.order.drugs, [{ drug: 'Paracetamol 500mg Tab', dose: '7.5 mL', freq: 'QID', days: '3', nm: false }, { drug: 'Calamine Lotion BPC', dose: '1 APP', freq: 'BD', days: '7', nm: true }]);
+    assert.deepStrictEqual([p.order.ld, p.order.outAt, p.order.tests], ['LD00000033', '31/12/2026 10:00', undefined]);
+    assert.strictEqual((await call('p1', 'confirm', { id: p.id, ...k2.sign(p.challenge) })).status, 403); assert.strictEqual((await call(1, 'next?pc=PC1')).job, null, 'TTO not confirmed: the PC never sees it');
+    assert.strictEqual((await call('p1', 'confirm', { id: p.id, ...k.sign(p.challenge) })).status, 200); assert.strictEqual((await prep()).status, 409, 'bloods wait for the TTO');
+    n = await call(1, 'next?pc=PC1'); assert.deepStrictEqual([n.job.id, n.job.data], [p.id, p.order]); assert.strictEqual((await call(1, 'next?pc=PC1')).job, null, 'a TTO runs once');
+    assert.strictEqual((await call(1, 'result', { id: p.id, ok: true, result: { text: 'released' } })).status, 200);
+  }
+  L = await list();
 
   // 2 minutes: not confirmed in time, or no PC in time = never runs
   o = await prep(); age(o.id, 121000, 'created_at'); assert.strictEqual((await call('p1', 'confirm', { id: o.id, ...k.sign(o.challenge) })).status, 409);
