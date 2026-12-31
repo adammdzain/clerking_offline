@@ -1,6 +1,8 @@
 /* =======================================================
    RESULTS TRACKER (on the doctor's account): every My patients tab with an eHIS ID is
-   tracked. One linked work PC (pc-helper/ehis-watch.ps1, set up from here) reads their
+   tracked, and so are the patients the PC adds itself (items[LD].auto = arrival time): those under the
+   doctor's name on eHIS's ED list, until 24 h after check-out.
+   One linked work PC (pc-helper/ehis-watch.ps1, set up from here) reads their
    eHIS results every 5 min and posts them to /api/watch (functions/api/watch). ED Doc shows
    a badge for results this device has not looked at, with the values (abnormal ones marked),
    and signed-in devices can get a push notification. sw.js imports this file for
@@ -65,7 +67,8 @@ function rwNameCheck(item, label) {
 // Why a tracked patient's results are hidden ('' = shown), against the tab's name as typed now.
 function rwBad(ld) {
   const item = rwState && rwState.items && rwState.items[ld], tab = (typeof mpList !== 'undefined' ? mpList : []).find(p => p.ld === ld);
-  return item && !item.err ? rwNameCheck(item, tab ? tab.label : item.label) : '';
+  if (!item || item.err || (item.auto && !tab)) return '';   // auto: the RN came from eHIS, nobody typed it
+  return rwNameCheck(item, tab ? tab.label : item.label);
 }
 
 // Notification text from the PC's "new" list (sw.js). Panels + abnormal count, no values.
@@ -77,7 +80,7 @@ function rwNotifyText(state) {
   const lines = lds.map(ld => {
     const item = (state.items && state.items[ld]) || {};
     // results that may be another patient's: no panels or counts, only the warning
-    if (rwNameCheck(item, item.label)) return rwWho(ld, item.label) + ': check the RN';
+    if (!item.auto && rwNameCheck(item, item.label)) return rwWho(ld, item.label) + ': check the RN';
     const evs = (item.ev || []).filter(e => byLd[ld].includes(e[0] + '|' + e[1]));
     const abn = rwAbnormal(evs);
     return rwWho(ld, item.label) + ': ' + [...new Set(evs.map(e => e[1]))].join(', ') + (abn ? ` - ${abn} abnormal` : '');
@@ -163,6 +166,8 @@ function rwRender() {
   const fresh = rwNewEvents(rwState, rwSeen());
   // the tracked list = My patients' tabs with an eHIS ID (23-my-patients.js); the PC's check fills in results
   const tracked = (typeof mpList !== 'undefined' ? mpList : []).filter(p => p.ld).map(p => ({ ld: p.ld, label: p.label, bad: rwBad(p.ld) }));
+  const tabbed = new Set(tracked.map(i => i.ld)), items = (rwState && rwState.items) || {};
+  for (const ld of Object.keys(items)) if (items[ld].auto && !tabbed.has(ld)) tracked.push({ ld, label: items[ld].name || items[ld].label, bad: '', auto: true });
   const count = tracked.filter(i => fresh[i.ld] && !i.bad).length;
   for (const id of ['rwBadge', 'rwMenuBadge']) {
     const b = document.getElementById(id);
@@ -183,14 +188,17 @@ function rwRender() {
     pc.textContent = !rwState.linked ? 'No work PC is checking (Set up on this PC on a work PC).'
       : `Last check by ${rwState.pc || 'the PC'}: ${rwAgo(rwState.at)}` + (rwState.err ? ` - problem: ${rwState.err}` : '') +
         (rwState.gasErr ? ` - blood gases: ${rwState.gasErr}` : '') +
+        (rwState.mineErr ? ` - your ED patients: ${rwState.mineErr}` : '') +
         (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '') + (linkSoon ?
         ` - the link ends ${new Date(rwState.linkEnds).toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it` : '');
-    pc.style.color = !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr ? 'var(--danger, #dc2626)' : '';
+    pc.style.color = !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr || rwState.mineErr ? 'var(--danger, #dc2626)' : '';
   } else {
     pc.textContent = rwState && rwState.linked ? 'A work PC is linked: its first check comes within 5 minutes.' : 'No check from a work PC yet (Set up on this PC on a work PC).';
     pc.style.color = '';
   }
+  const firstAuto = tracked.find(i => i.auto);
   const rows = tracked.map(i => {
+    const head = i === firstAuto ? '<p style="font-size:13px; margin:12px 0 6px;"><b>Under your name in eHIS ED</b> (added by the PC, until 24 h after check-out)</p>' : '';
     const item = (rwState && rwState.items && rwState.items[i.ld]) || null;
     if (i.bad) return `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row"><div style="flex:1; min-width:0;"><div><b>${rwEsc(i.label || '')}</b> ${rwEsc(i.ld)}</div>
       <div style="font-size:13px; color:var(--danger, #dc2626);"><b>Results hidden:</b> ${rwEsc(i.bad)}</div></div></div></div>`;
@@ -206,10 +214,12 @@ function rwRender() {
     const open = rwOpenLd === i.ld && ev.length;
     const detail = open ? '<div class="rw-detail">' + ev.map(e => `<div class="rw-ev"><b>${rwEsc(rwWhen(e[0]))} ${rwEsc(e[1])}</b>${isNew.has(rwEvKey(e)) ? ' <span class="rw-badge">NEW</span>' : ''}
       <table>${(e[2] || []).map(t => { const f = rwFlag(t[1]); return `<tr${f ? ' class="rw-abn"' : ''}><td>${rwEsc(t[0])}</td><td>${rwEsc(String(t[1]).replace(/\s*(\((critical )?(low|high)\)\s*)?Abnormal\s*$/i, ''))}${f ? ' ' + f : ''}</td></tr>`; }).join('')}</table></div>`).join('') + '</div>' : '';
-    return `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row">
+    const own = i.auto ? `<div class="rw-row" style="padding-top:0;"><button type="button" class="btn-secondary" data-on-click="mpStart" data-args='${JSON.stringify([i.ld])}'><span>Start note</span></button>
+      <button type="button" class="btn-secondary" data-on-click="rwHide" data-args='${JSON.stringify([i.ld])}'><span>Remove</span></button></div>` : '';
+    return head + `<div class="rw-item" id="rw-${rwEsc(i.ld)}"><div class="rw-row">
       <div style="flex:1; min-width:0;"><div><b>${rwEsc(i.label || '')}</b> ${rwEsc(i.ld)}</div><div style="font-size:13px;">${what}</div></div>
       ${ev.length ? `<button type="button" class="btn-secondary" aria-expanded="${open ? 'true' : 'false'}" data-on-click="rwToggle" data-args='${JSON.stringify([i.ld])}'><span>${open ? 'Hide' : 'Results'}</span></button>` : ''}
-      ${news.length ? `<button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='${JSON.stringify([i.ld])}'><span>Seen</span></button>` : ''}</div>${detail}</div>`;
+      ${news.length ? `<button type="button" class="btn-secondary" data-on-click="rwMarkSeen" data-args='${JSON.stringify([i.ld])}'><span>Seen</span></button>` : ''}</div>${own}${detail}</div>`;
   });
   // everything from the server or eHIS is escaped (rwEsc); data-args only hold LD numbers checked by the server
   document.getElementById('rwList').innerHTML = rows.join('') ||
@@ -218,6 +228,15 @@ function rwRender() {
 
 function rwToggle(ld) {
   rwOpenLd = rwOpenLd === ld ? '' : ld;
+  rwRender();
+}
+
+// Take a patient the PC added off the list, on every device, for this visit.
+async function rwHide(ld) {
+  const item = rwState && rwState.items && rwState.items[ld];
+  if (!item || !confirm(`Stop following ${item.name || item.label || ld} for this visit?\n\nTo follow them again, type their RN in Patient Demographic.`)) return;
+  try { await rwApi('hide', 'POST', { ld }); } catch (err) { showToast('Could not remove: ' + err.message, 5000); return; }
+  if (rwState && rwState.items) delete rwState.items[ld];
   rwRender();
 }
 
@@ -269,7 +288,7 @@ function rwChipInfo(trackedCount, newCount, now = Date.now(), badCount = 0) {
   if (!s || !s.linked) return { text: 'Results tracker off', level: 'warn' };
   if (!s.at) return { text: 'Results: waiting for the first check', level: 'warn' };
   if (now - new Date(s.at).getTime() > RW_STALE_MIN * 60000) return { text: 'Results: PC stopped checking', level: 'alert' };
-  if (s.err || s.gasErr) return { text: 'Results: problem checking', level: 'alert' };
+  if (s.err || s.gasErr || s.mineErr) return { text: 'Results: problem checking', level: 'alert' };
   if (s.linkEnds && s.linkEnds - now < 3 * 86400000) return { text: 'Results: link ends ' + new Date(s.linkEnds).toLocaleDateString('en-GB'), level: 'warn' };
   return { text: 'Results: ' + rwAgo(s.at, now), level: 'ok' };   // time of the PC's last check
 }

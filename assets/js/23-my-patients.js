@@ -150,6 +150,19 @@ async function mpNew() {
   mpReload(false);
 }
 
+// Start note in the Results tracker, for a patient the PC added from eHIS's ED list: their tab if they have one,
+// else a new page filled from eHIS's details (after the reload, below).
+async function mpStart(ld) {
+  if (!(await mpLeaveOk('Start this note'))) return;
+  await mpRefresh();
+  const tab = mpList.find(p => p.ld === ld), item = rwState && rwState.items && rwState.items[ld];
+  if (tab) return mpOpen(tab.id);
+  if (!item) return;
+  sessionStorage.setItem('ed_start_note', JSON.stringify({ ...item.demo, name: item.name || item.label || '', hospitalId: ld }));
+  mpClearLocal();
+  mpReload(false);
+}
+
 // Discharge: the tab goes at once and the toast offers Undo; the patient is deleted from the account
 // 8 s later (or straight away if the page closes in between).
 let mpPending = null;   // { id, label, timer }
@@ -364,6 +377,9 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     // the opened patient's serial chart is the one the Serial Chart form shows, whatever RN Demographic has
     if (st.id && typeof st.serialRn === 'string' && !serialState) serialState = loadSerialChart(st.serialRn);
     if (st.id && mpIsEmpty(mpSnapshot())) mpSetState(null);
+    let start = null;
+    try { start = JSON.parse(sessionStorage.getItem('ed_start_note')); sessionStorage.removeItem('ed_start_note'); } catch (e) {}
+    if (start && mpSignedIn() && mpIsEmpty(mpSnapshot())) fillEhisDemographics(start);   // mpStart
     mpRefresh();
   }, 300);
   setInterval(() => { if (mpSignedIn()) mpPush(); }, MP_PUSH_MS);

@@ -43,7 +43,7 @@
     'openConsentModal', 'closeConsentModal', 'refreshConsentPreview', 'downloadConsentPdf', 'openOrShareConsentPdf',
     'printConsentPdf', 'toggleConsentMobileView',
     'toggleSerialMobileView', 'openEhis', 'openOrders', 'openPcHelperModal', 'closePcHelperModal', 'checkPcHelper', 'fullCheckPc', 'openPcHelperSetup',
-    'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle',
+    'openResultsWatchModal', 'closeResultsWatchModal', 'rwMarkSeen', 'rwToggle', 'rwHide', 'mpStart',
     'openAccountModal', 'closeAccountModal', 'acctSignIn', 'acctSignOut', 'acctSignOutAll', 'acctStopTracker',
     'acctPwSignIn', 'acctAdminCreate', 'acctAdminReset', 'acctAdminRemove',
     'mpOpen', 'mpNew', 'mpDelete', 'mpKeep', 'openMpModal', 'closeMpModal', 'mpViewVersion', 'mpCopyVersionNote', 'mpRestoreVersion', 'mpDischargeOld',

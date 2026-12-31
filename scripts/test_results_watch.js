@@ -182,6 +182,39 @@ function d1() {
   doc.ctx.mpList[1].label = 'Abu';
   assert.ok(doc.rwNewEvents(two, doc.rwSeen()).LD00000002, 'name fixed: they are new');
 
+  // patients the PC added from eHIS's ED list (auto = arrival time): no typed name to check, removable for this visit
+  {
+    const arrived = new Date(now - 3600000).toISOString(), A = 'LD00000007';
+    const st7 = { ...JSON.parse(JSON.stringify(state)), new: [[A, '2026-12-03 18:31', 'RP'], ['LD00000001', '2026-12-03 18:31', 'RP']] };
+    st7.items[A] = { label: 'NUR SITI', name: 'NUR SITI', auto: arrived, ev: [rp] };
+    assert.strictEqual(rwNotifyText({ ...st7, new: [st7.new[0]] }).body, 'NUR: RP - 2 abnormal', 'eHIS gave the RN: a common name is enough');
+    const dv = device(); dv.setState({ ...st7, seen: {} });
+    vm.runInContext('this.bad = rwBad', dv.ctx);
+    assert.strictEqual(dv.ctx.bad(A), '');
+    dv.ctx.mpList = [{ ld: A, label: 'Raju' }];
+    assert.match(dv.ctx.bad(A), /^eHIS has NUR SITI/, 'a tab typed under another name is still checked');
+    const put = () => call('state', { method: 'PUT', bearer: t1, body: st7 });
+    await put();
+    await call('seen', { method: 'POST', uid: 1, body: { ld: A, keys: [k1] } });
+    await call('seen', { method: 'POST', uid: 1, body: { ld: 'LD00000001', keys: [k1] } });
+    let g = (await J(await call('state', { uid: 1 }))).body;
+    assert.deepStrictEqual(g.seen[A], [k1], 'Seen is kept without a tab'); assert.ok(g.items[A]);
+    assert.strictEqual((await call('hide', { method: 'POST', body: { ld: A } })).status, 401);
+    assert.strictEqual((await call('hide', { method: 'POST', uid: 1, body: { ld: 'x' } })).status, 400);
+    await call('hide', { method: 'POST', uid: 2, body: { ld: A } });
+    assert.ok((await J(await call('state', { uid: 1 }))).body.items[A], "another doctor's Remove changes nothing");
+    await call('hide', { method: 'POST', uid: 1, body: { ld: A } });
+    await call('hide', { method: 'POST', uid: 1, body: { ld: 'LD00000001' } });
+    g = (await J(await call('state', { uid: 1 }))).body;
+    assert.strictEqual(g.items[A], undefined, 'removed on every device at once'); assert.deepStrictEqual(g.new.map(n => n[0]), ['LD00000001']);
+    assert.ok(g.items.LD00000001, 'a tab is never hidden');
+    const l = (await J(await call('list', { bearer: t1 }))).body;
+    assert.strictEqual(l.account, 'a@x'); assert.deepStrictEqual(l.hidden.map(h => h.ld).sort(), ['LD00000001', A]); assert.ok(l.hidden[0].at >= now);
+    st7.items[A].auto = new Date(Date.now() + 2 * 3600000).toISOString(); await put();
+    assert.ok((await J(await call('state', { uid: 1 }))).body.items[A], 'they come back to ED later: shown again');
+    await call('state', { method: 'PUT', bearer: t1, body: state });
+  }
+
   // push: subscribe, then a check with notify=1 posts an EMPTY push to each endpoint
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://evil.example/x' } })).status, 400, 'push services only');
   assert.strictEqual((await call('sub', { method: 'POST', uid: 1, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' } })).status, 200);

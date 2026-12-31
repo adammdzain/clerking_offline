@@ -8,13 +8,15 @@
 //   POST|DELETE /api/watch/sub { endpoint } notifications for this device
 //   GET    /api/watch/vapid  -> { key }    public key for subscribing
 //   POST   /api/watch/seen { ld, keys }    results marked Seen (state GET returns them as seen: { LD: [keys] })
+//   POST   /api/watch/hide { ld }          take a patient the PC added (items[LD].auto = arrival time) off, for this visit
 // The linked PC (Authorization: Bearer <token>):
 //   GET    /api/watch/who    -> { name, account }  whose link this is: the helper asks the doctor before saving it
-//   GET    /api/watch/list   -> { items: [{ ld, label }] }  = My patients tabs with an eHIS ID
+//   GET    /api/watch/list   -> { items: [{ ld, label }], hidden: [{ ld, at }], account }  = My patients tabs with an
+//                               eHIS ID; removed visits + whose link it is, for the patients the PC adds from the ED list
 //   PUT    /api/watch/state[?notify=1]  { at, pc, err, new, items }
 import { json, getSession, accountAllowed, sha256, audit, deviceName, randomToken, purgeOld, KEEP_MS } from '../../../lib/session.js';
 import { vapidKeys, notifyUser, PUSH_HOSTS } from '../../../lib/push.js';
-import { linkEnds, linkOver } from '../../../lib/watcher.js';
+import { linkEnds, linkOver, hideVisit, hiddenVisits, visitHidden } from '../../../lib/watcher.js';
 
 const MAX_STATE = 2000000;
 const LD = /^[A-Z]{2}\d{6,10}$/, SEEN_KEEP_MS = 3 * 24 * 3600 * 1000;
@@ -63,14 +65,13 @@ export async function onRequest({ request, env, params, waitUntil }) {
   if (route === 'list' || route === 'who' || (route === 'state' && method === 'PUT')) {
     const userId = await watcher(request, env, now, route);
     if (!userId) return json({ error: 'this PC is not linked (Set up on this PC again)' }, 401);
-    if (route === 'who' && method === 'GET') {
-      const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(userId).first();
-      return json({ name: u.name, account: u.email.startsWith('user:') ? 'ID ' + u.email.slice(5) : u.email });
-    }
+    const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(userId).first();
+    const account = u.email.startsWith('user:') ? 'ID ' + u.email.slice(5) : u.email;
+    if (route === 'who' && method === 'GET') return json({ name: u.name, account });
     if (route === 'list' && method === 'GET') {
       const { results } = await env.DB.prepare("SELECT ld, label FROM patients WHERE user_id = ? AND ld != '' AND updated_at >= ? ORDER BY created_at")
         .bind(userId, now - KEEP_MS).all();
-      return json({ items: results });
+      return json({ items: results, hidden: await hiddenVisits(env, userId), account });
     }
     if (route === 'state') {
       const text = await request.text();
@@ -124,7 +125,20 @@ export async function onRequest({ request, env, params, waitUntil }) {
     const { results } = await env.DB.prepare('SELECT ld, key FROM watch_seen WHERE user_id = ?').bind(s.userId).all();
     const seen = {};
     for (const r of results) (seen[r.ld] = seen[r.ld] || []).push(r.key);
-    return json({ ...JSON.parse(row.data), linked: !!w, linkEnds: w ? linkEnds(w) : 0, seen });
+    const data = JSON.parse(row.data), hidden = await hiddenVisits(env, s.userId);
+    // removed since the PC's last check: gone on every device now, not in 5 minutes
+    for (const ld of Object.keys(data.items)) if (data.items[ld].auto && visitHidden(hidden, ld, data.items[ld].auto)) {
+      delete data.items[ld];
+      data.new = (data.new || []).filter(n => n[0] !== ld);
+    }
+    return json({ ...data, linked: !!w, linkEnds: w ? linkEnds(w) : 0, seen });
+  }
+  if (route === 'hide' && method === 'POST') {
+    let ld = '';
+    try { ld = String((await request.json()).ld || ''); } catch (e) { /* checked below */ }
+    if (!LD.test(ld)) return json({ error: 'bad body' }, 400);
+    await hideVisit(env, s.userId, ld, now);
+    return json({ ok: true });
   }
   if (route === 'seen' && method === 'POST') {
     let b = {};
@@ -135,8 +149,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
     // one statement, so two devices marking at once both land (rows are only added)
     await env.DB.prepare('INSERT OR IGNORE INTO watch_seen (user_id, ld, key, at) SELECT ?, ?, value, ? FROM json_each(?)')
       .bind(s.userId, b.ld, now, JSON.stringify(keys)).run();
-    await env.DB.prepare("DELETE FROM watch_seen WHERE user_id = ? AND (at < ? OR ld NOT IN (SELECT ld FROM patients WHERE user_id = ? AND ld != ''))")
-      .bind(s.userId, now - SEEN_KEEP_MS, s.userId).run();
+    await env.DB.prepare("DELETE FROM watch_seen WHERE user_id = ? AND (at < ? OR ld NOT IN (SELECT ld FROM patients WHERE user_id = ? AND ld != '') AND ld NOT IN (SELECT key FROM json_each((SELECT data FROM watch_state WHERE user_id = ?), '$.items')))")
+      .bind(s.userId, now - SEEN_KEEP_MS, s.userId, s.userId).run();
     return json({ ok: true });
   }
   if (route === 'sub' && (method === 'POST' || method === 'DELETE')) {

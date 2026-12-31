@@ -99,7 +99,9 @@ function d1() {
   assert.strictEqual(list[0].device, 'Chrome on Android');
 
   // discharge
+  DB.raw.prepare("UPDATE patients SET ld = 'LD00123456' WHERE id = ?").run(id);
   assert.strictEqual((await call(1, '/' + id, 'DELETE')).status, 200);
+  assert.strictEqual(DB.raw.prepare('SELECT ld FROM watch_hidden WHERE user_id = 1').get().ld, 'LD00123456', 'the tracker PC does not add them again from the ED list');
   assert.strictEqual((await call(1, '/' + id)).status, 404);
   assert.strictEqual((await call(1, '/' + id, 'PUT', { label: 'Ali', data: snap, base: 5 })).status, 410, "another device's autosave does not bring it back");
   assert.strictEqual((await call(1, '/' + id)).status, 404, 'still gone');

@@ -12,6 +12,7 @@
 // A patient not saved for 5 days (KEEP_MS) is deleted with its history (lib/session.js purgeOld)
 // and is never served in the meantime.
 import { json, getSession, deviceName, audit, KEEP_MS } from '../../../lib/session.js';
+import { hideVisit } from '../../../lib/watcher.js';
 
 const ID = /^[0-9a-f]{32}$/;
 const MAX_DATA = 1000000;   // characters; a busy patient is ~50 kB
@@ -105,6 +106,7 @@ export async function onRequest({ request, env, params }) {
 
   if (method === 'DELETE') {
     if (!row) return json({ error: 'not found' }, 404);
+    if (row.ld) await hideVisit(env, s.userId, row.ld, Date.now());   // or the tracker PC would add them again from the ED list
     await env.DB.prepare('DELETE FROM patient_history WHERE patient_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM patients WHERE id = ? AND user_id = ?').bind(id, s.userId).run();
     await audit(env, s.userId, 'delete patient ' + id, device);
