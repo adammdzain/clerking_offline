@@ -9,13 +9,13 @@
 //   POST /api/orders/prepare { listId, enc, tests } -> { id, challenge, credentialId, order }
 //   POST /api/orders/confirm { id, credentialId, clientDataJSON, authenticatorData, signature }
 // The linked PC (Authorization: Bearer token):
-//   GET  /api/orders/next?pc=NAME      -> { job: { id, kind, data } | null }
+//   GET  /api/orders/next?pc=NAME      -> { job: { id, kind, data } | null }   + standby: the backup PC, not needed now
 //   POST /api/orders/result { id, ok, result }
 // An order can only name a visit and tests from a list the PC sent in the last 10 minutes; the passkey signs a
 // challenge stored with that order, so what is confirmed cannot be changed afterwards. It is handed to the PC once,
 // and never later than 2 minutes after it was confirmed.
 import { json, getSession, accountAllowed, sha256, audit, randomToken, purgePhone, LIST_KEEP_MS } from '../../../lib/session.js';
-import { linkOver } from '../../../lib/watcher.js';
+import { linkOver, mainWorking, pcName } from '../../../lib/watcher.js';
 import { newKeyOk, signedOk } from '../../../lib/passkey.js';
 
 const WAIT_MS = 2 * 60 * 1000, RUN_MS = 10 * 60 * 1000, ALIVE_MS = 45 * 1000, FRESH_MS = 10 * 60 * 1000, MAX_RESULT = 400000;
@@ -23,13 +23,13 @@ const WAIT_MS = 2 * 60 * 1000, RUN_MS = 10 * 60 * 1000, ALIVE_MS = 45 * 1000, FR
 const ACTIVE = "kind = 'order' AND ((status = 'queued' AND queued_at >= ?) OR (status = 'taken' AND taken_at >= ?))";
 const parse = (t, or) => { try { return JSON.parse(t); } catch (e) { return or; } };
 
-async function linkedUser(request, env, now) {
+async function linkedPc(request, env, now) {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
-  const row = await env.DB.prepare('SELECT w.user_id, w.created_at, w.last_seen, u.email, l.username FROM watchers w JOIN users u ON u.id = w.user_id LEFT JOIN logins l ON l.user_id = u.id WHERE w.token_hash = ?')
+  const row = await env.DB.prepare('SELECT w.token_hash, w.user_id, w.created_at, w.last_seen, w.phone_at, w.backup, u.email, l.username FROM watchers w JOIN users u ON u.id = w.user_id LEFT JOIN logins l ON l.user_id = u.id WHERE w.token_hash = ?')
     .bind(await sha256(m[1])).first();
   // last_seen 0 = a link its PC has not accepted yet
-  return row && row.last_seen && !linkOver(row, now) && accountAllowed(env, row) ? row.user_id : null;
+  return row && row.last_seen && !linkOver(row, now) && accountAllowed(env, row) ? row : null;
 }
 
 export async function onRequest({ request, env, params }) {
@@ -40,10 +40,14 @@ export async function onRequest({ request, env, params }) {
 
   // ---- the work PC ----
   if ((route === 'next' && method === 'GET') || (route === 'result' && method === 'POST')) {
-    const userId = await linkedUser(request, env, now);
-    if (!userId) return json({ error: 'this PC is not linked (Set up on this PC again)' }, 401);
-    const pc = (url.searchParams.get('pc') || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30);
+    const link = await linkedPc(request, env, now), userId = link && link.user_id;
+    if (!link) return json({ error: 'this PC is not linked (Set up on this PC again)' }, 401);
+    const pc = pcName(url.searchParams.get('pc'));
     if (route === 'next') {
+      if (now - link.phone_at > 15000) await env.DB.prepare('UPDATE watchers SET phone_at = ? WHERE token_hash = ?').bind(now, link.token_hash).run();
+      // an order a PC took keeps the backup waiting too: the main PC does not ask while it places one
+      if (link.backup && (await mainWorking(env, userId, now, 'phone_at') || await env.DB.prepare("SELECT 1 FROM phone_jobs WHERE user_id = ? AND kind = 'order' AND status = 'taken' AND taken_at >= ?").bind(userId, now - RUN_MS).first()))
+        return json({ job: null, standby: true });
       await purgePhone(env, now);
       await expire(userId);
       await env.DB.prepare('INSERT INTO phone_pc (user_id, pc, seen_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET pc = excluded.pc, seen_at = excluded.seen_at WHERE phone_pc.seen_at < ? OR phone_pc.pc != excluded.pc')

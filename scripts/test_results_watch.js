@@ -303,6 +303,51 @@ function d1() {
   DB.raw.prepare("UPDATE patients SET updated_at = ? WHERE id = ?").run(now - 6 * 864e5, '1'.repeat(32));
   assert.deepStrictEqual((await J(await call('list', { bearer: t5 }))).body.items, [], 'a patient past 5 days is not checked');
 
+  // a backup PC: waits while the main PC checks, takes over with what the main PC had, and waits again
+  {
+    const wat = (name, col, ms) => DB.raw.prepare(`UPDATE watchers SET ${col} = ${col} - ? WHERE pc = ?`).run(ms, name);
+    await call('pc', { method: 'DELETE', uid: 1 });
+    const link = async (body) => (await J(await call('pc', { method: 'POST', uid: 1, body }))).body.token;
+    const list = async (bearer, pc) => (await J(await call('list', { bearer, query: '?pc=' + pc }))).body;
+    const put = (bearer, pc, keep, query = '?notify=0') => call('state', { method: 'PUT', bearer, query, body: { ...state, pc, keep } }).then(J);
+    const seen = async () => (await J(await call('state', { uid: 1 }))).body;
+    const red2 = await link(); await list(red2, 'RED2');
+    await put(red2, 'RED2', { keys: ['LD00000001|', 'k2'], mine: ['m'] });
+    assert.strictEqual((await seen()).backup, null);
+    const red1 = await link({ backup: true });
+    assert.strictEqual((await seen()).backup, null, 'not shown before its first check');
+    assert.deepStrictEqual(await list(red1, 'RED1'), { standby: true, main: 'RED2' }, 'no patients go to a backup that is not needed');
+    assert.ok((await list(red2, 'RED2')).items, 'the main PC stays linked'); assert.strictEqual((await list(red2, 'RED2')).last, undefined, 'its own files are up to date');
+    let a = (await J(await call('pc', { uid: 1 }))).body;
+    assert.deepStrictEqual([a.pc, a.backup.pc, a.backup.checking], ['RED2', 'RED1', false]);
+    assert.strictEqual((await put(red1, 'RED1', { keys: [] })).body.standby, true); assert.strictEqual((await seen()).pc, 'RED2', "a backup's late check never replaces the main PC's");
+    wat('RED2', 'last_seen', 11 * 60000); assert.ok((await list(red1, 'RED1')).standby, 'one missed check is not enough');
+    wat('RED2', 'last_seen', 2 * 60000);
+    let l = await list(red1, 'RED1');
+    assert.deepStrictEqual(l.last, { keys: ['LD00000001|', 'k2'], mine: ['m'] }, 'takes over with what was already announced'); assert.ok(l.items);
+    await put(red1, 'RED1', { keys: ['k3'] }); l = await seen();
+    assert.deepStrictEqual([l.pc, l.linked, l.backup.checking, l.keep], ['RED1', true, true, undefined]);
+    a = (await J(await call('pc', { uid: 1 }))).body; assert.deepStrictEqual([a.pc, a.backup.pc], ['RED2', 'RED1'], 'Account window: the names stay apart');
+    assert.deepStrictEqual((await list(red2, 'RED2')).last, { keys: ['k3'] }, 'the main PC is back and goes on from the backup');
+    assert.ok((await list(red1, 'RED1')).standby, 'the backup waits again');
+    // renewing one leaves the other; Stop on one PC too; the main PC gone = the backup works
+    const red1b = await link({ backup: true }); await list(red1b, 'RED1');
+    assert.strictEqual((await call('list', { bearer: red1 })).status, 401, 'the earlier backup link ends');
+    const red2b = await link(); await list(red2b, 'RED2');
+    assert.strictEqual((await call('list', { bearer: red2 })).status, 401); assert.ok((await list(red1b, 'RED1')).standby);
+    await call('pc', { method: 'DELETE', uid: 1, body: { pc: 'RED2' } });
+    assert.strictEqual((await call('list', { bearer: red2b })).status, 401); assert.ok((await list(red1b, 'RED1')).items, 'main PC stopped: the backup works at once');
+    const red1c = await link(); await list(red1c, 'RED1');
+    assert.strictEqual((await call('list', { bearer: red1b })).status, 401, 'made the main PC: its backup link ends');
+    await link({ backup: true }); await call('pc', { method: 'DELETE', uid: 1 });
+    assert.strictEqual(DB.raw.prepare('SELECT count(*) n FROM watchers WHERE user_id = 1').get().n, 0, 'Stop tracker: both');
+    // in words
+    vm.runInContext('this.bi = rwBackupInfo', chipCtx);
+    const bi = (o) => { const r = chipCtx.bi({ pc: 'RED1', lastSeen: now, expiresAt: now + 20 * 864e5, checking: false, ...o }, now); return [r.bad, r.text]; };
+    assert.match(bi({})[1], /RED1: ready/); assert.strictEqual(bi({})[0], false); assert.match(bi({ checking: true })[1], /has taken over/);
+    assert.match(bi({ lastSeen: now - 20 * 60000 })[1], /not answering/); assert.match(bi({ expiresAt: now + 864e5 })[1], /link ends/); assert.strictEqual(chipCtx.bi(null).text, '');
+  }
+
   // Get from eHIS on a phone: fills Patient Demographic from the tracker PC's reading of the typed RN
   {
     const src23 = fs.readFileSync(path.join(__dirname, '../assets/js/23-my-patients.js'), 'utf8');

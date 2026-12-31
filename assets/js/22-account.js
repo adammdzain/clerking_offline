@@ -83,15 +83,16 @@ async function acctLoadTracker() {
   const ends = t.expiresAt ? new Date(t.expiresAt) : null, soon = ends && t.expiresAt - Date.now() < 3 * 86400000;
   const until = !ends ? '' : soon ? ` Link ends ${ends.toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it.`
     : ` Linked until ${ends.toLocaleDateString('en-GB')}.`;
-  out.textContent = `Results tracker: On - ${t.pc || 'work PC'}, ${when}${late}.${until}`;
-  out.style.color = soon ? 'var(--danger, #dc2626)' : '';
+  const spare = rwBackupInfo(t.backup);
+  out.textContent = `Results tracker: On - ${t.pc || 'work PC'}, ${when}${late}.${until}${spare.text}`;
+  out.style.color = soon || spare.bad ? 'var(--danger, #dc2626)' : '';
   stop.hidden = false;
 }
 
 // From any device: unlinks the account's PC on the server, so it stops checking and notifying at once.
 // (That PC's task then exits on its next start without contacting eHIS.)
 async function acctStopTracker() {
-  if (!confirm('Stop the results tracker? You can start it again on a work PC: Results tracker > Set up on this PC.')) return;
+  if (!confirm('Stop the results tracker, on the backup PC too? You can start it again on a work PC: Results tracker > Set up on this PC.')) return;
   try { await rwApi('pc', 'DELETE'); showToast('Results tracker stopped.', 4000); }
   catch (e) { showToast('Could not stop: ' + e.message, 6000); }
   acctLoadTracker();

@@ -104,6 +104,27 @@ function passkey() {
   age(L, 601000, 'created_at'); assert.strictEqual((await prep()).status, 409); await call(1, 'next?pc=PC1');
   assert.strictEqual(db.prepare("SELECT count(*) n FROM phone_jobs WHERE kind = 'list'").get().n, 0, 'ED list deleted');
   assert.ok(!db.prepare('SELECT event FROM audit').all().some(e => /SITI|LD0/.test(e.event)), 'no patient in the audit');
+
+  // backup PC: gets nothing while the main PC asks, nor while an order is out; then exactly one of the two gets it
+  {
+    bearer[3] = S.randomToken(); const N = Date.now();
+    db.prepare('INSERT INTO watchers (token_hash, user_id, created_at, last_seen, backup) VALUES (?, 1, ?, ?, 1)').run(await S.sha256(bearer[3]), N, N);
+    db.prepare("DELETE FROM phone_jobs WHERE kind = 'order'").run();
+    const quiet = () => db.prepare('UPDATE watchers SET phone_at = phone_at - 91000 WHERE user_id = 1 AND backup = 0').run();
+    const main = () => call(1, 'next?pc=PC1'), spare = () => call(3, 'next?pc=PC3');
+    await main(); const L2 = await list(), order = async () => { const p = await call('p1', 'prepare', { listId: L2, enc: '111', tests: ['RP'] }); assert.strictEqual((await call('p1', 'confirm', { id: p.id, ...k.sign(p.challenge) })).status, 200); return p.id; };
+    let id = await order();
+    r = await spare(); assert.deepStrictEqual([r.job, r.standby], [null, true]);
+    assert.strictEqual((await call('p1', 'status')).pc, 'PC1', 'a waiting backup is not shown as the PC');
+    assert.strictEqual((await main()).job.id, id); quiet();
+    r = await spare(); assert.deepStrictEqual([r.job, r.standby], [null, true], 'the main PC is silent because it is placing the order');
+    age(id, 601000, 'taken_at'); r = await spare(); assert.deepStrictEqual([r.job, r.standby], [null, undefined], 'main PC died with the order: the backup listens, that order never runs again');
+    db.prepare("DELETE FROM phone_jobs WHERE kind = 'order'").run(); id = await order();
+    r = await spare(); assert.strictEqual(r.job.id, id, 'main PC off: the backup takes it'); assert.strictEqual(r.job.data.by, 'DRA', 'with the eHIS login it was confirmed for');
+    assert.strictEqual((await main()).job, null, 'the main PC is back: not a second time');
+    assert.strictEqual((await call(3, 'result', { id, ok: true, result: { text: 'ordered' } })).status, 200);
+    assert.strictEqual((await spare()).standby, true, 'and the backup waits again');
+  }
   db.prepare('DELETE FROM watchers WHERE user_id = 1').run(); assert.strictEqual((await call(1, 'next?pc=PC1')).status, 401);
   await S.wipeUserData(env, 1); assert.strictEqual(db.prepare('SELECT (SELECT count(*) FROM passkeys) + (SELECT count(*) FROM phone_jobs) n').get().n, 0);
   console.log('phone orders checks OK');

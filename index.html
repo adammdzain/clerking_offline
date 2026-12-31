@@ -6106,9 +6106,10 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn-secondary" id="rwPushBtn" data-on-click="rwEnablePush" data-args='[]'><span>Turn on notifications on this device</span></button>
               <button type="button" class="btn-secondary" data-on-click="rwSetUpPc" data-args='[{"this": true}]'><span>Set up on this PC</span></button>
+              <button type="button" class="btn-secondary" data-on-click="rwSetUpPc" data-args='[{"this": true}, true]'><span>Set up as backup PC</span></button>
               <button type="button" class="btn-secondary" data-on-click="rwStopPc" data-args='[{"this": true}]'><span>Stop on this PC</span></button>
             </div>
-            <p style="font-size:12px; margin:8px 0 0;">Set up on one work PC with the PC helper: it checks your patients' eHIS results every 5 minutes with its own eHIS session. Setting up another PC moves the checking there. Notifications show the patient's first name, the panels and how many results are abnormal - no values.</p>
+            <p style="font-size:12px; margin:8px 0 0;">Set up on one work PC with the PC helper: it checks your patients' eHIS results every 5 minutes with its own eHIS session. Setting up another PC moves the checking there. A backup PC does the checking only while the main PC is off. Notifications show the patient's first name, the panels and how many results are abnormal - no values.</p>
           </div>
         </div>
       </div>

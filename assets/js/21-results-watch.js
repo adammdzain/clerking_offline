@@ -157,6 +157,15 @@ function rwAgo(iso, now = Date.now()) {
   return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
 }
 
+// The backup PC in words, for this window and the Account window; bad = the doctor should do something.
+function rwBackupInfo(b, now = Date.now()) {
+  if (!b) return { text: '', bad: false };
+  const name = b.pc || 'Backup PC', ends = new Date(b.expiresAt).toLocaleDateString('en-GB');
+  if (now - b.lastSeen > RW_STALE_MIN * 60000) return { text: ` Backup ${name} is not answering (is it on, with Windows logged in?).`, bad: true };
+  if (b.expiresAt - now < 3 * 86400000) return { text: ` Backup ${name}: its link ends ${ends}, press Set up as backup PC there to renew it.`, bad: true };
+  return b.checking ? { text: ` The main PC is not checking: backup ${name} has taken over.`, bad: true } : { text: ` Backup ${name}: ready, linked until ${ends}.`, bad: false };
+}
+
 function rwSetStatus(text) {
   const el = document.getElementById('rwStatus');
   if (el) el.textContent = text;
@@ -181,7 +190,7 @@ function rwRender() {
   document.getElementById('rwSignedOutBox').hidden = signedIn;
   if (!signedIn) return;
   document.getElementById('rwPushBtn').hidden = !('PushManager' in window) || (window.Notification && Notification.permission === 'denied');
-  const pc = document.getElementById('rwPcLine');
+  const pc = document.getElementById('rwPcLine'), spare = rwBackupInfo(rwState && rwState.backup);
   if (rwState && rwState.at) {
     const old = Date.now() - new Date(rwState.at).getTime() > RW_STALE_MIN * 60000;
     const linkSoon = rwState.linked && rwState.linkEnds && rwState.linkEnds - Date.now() < 3 * 86400000;   // 30-day link (functions/api/watch)
@@ -190,8 +199,8 @@ function rwRender() {
         (rwState.gasErr ? ` - blood gases: ${rwState.gasErr}` : '') +
         (rwState.mineErr ? ` - your ED patients: ${rwState.mineErr}` : '') +
         (old ? ' - the PC has stopped checking (is it on, with Windows logged in?)' : '') + (linkSoon ?
-        ` - the link ends ${new Date(rwState.linkEnds).toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it` : '');
-    pc.style.color = !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr || rwState.mineErr ? 'var(--danger, #dc2626)' : '';
+        ` - the link ends ${new Date(rwState.linkEnds).toLocaleDateString('en-GB')}: press Set up on this PC on the work PC to renew it` : '') + (spare.text && '.' + spare.text);
+    pc.style.color = spare.bad || !rwState.linked || old || linkSoon || rwState.err || rwState.gasErr || rwState.mineErr ? 'var(--danger, #dc2626)' : '';
   } else {
     pc.textContent = rwState && rwState.linked ? 'A work PC is linked: its first check comes within 5 minutes.' : 'No check from a work PC yet (Set up on this PC on a work PC).';
     pc.style.color = '';
@@ -259,22 +268,25 @@ function closeResultsWatchModal() {
 
 // On a work PC: the server makes a token for this account; the PC helper asks the doctor, keeps it (DPAPI)
 // and starts the 5-minute task. The account's previous PC keeps checking until this PC's first check.
-async function rwSetUpPc(btn) {
+// backup: this PC works only while the main PC is silent; both stay linked.
+async function rwSetUpPc(btn, backup) {
   let token;
-  try { token = (await rwApi('pc', 'POST')).token; }
+  try { token = (await rwApi('pc', 'POST', { backup: !!backup })).token; }
   catch (err) { showToast('Could not set up: ' + err.message, 6000); return; }
-  return ehisRequest('watch', btn, 'Set up on this PC', (d) => {
+  return ehisRequest('watch', btn, backup ? 'Set up as backup PC' : 'Set up on this PC', (d) => {
     // No on the PC (or any failure): drop only the new, unused link; a PC already checking goes on
     if (!d.ok) rwApi('pc', 'DELETE', { token }).catch(() => {});
-    showToast(d.ok ? `Tracker running on ${d.pc}.` + (d.ehisLogin ? '' : ' No eHIS login is saved on this PC: open eHIS > PC helper > Setup first.') : 'Setup failed: ' + (d.error || '?'), 8000);
+    showToast(d.ok ? (backup ? `${d.pc} is the backup PC.` : `Tracker running on ${d.pc}.`) + (d.ehisLogin ? '' : ' No eHIS login is saved on this PC: open eHIS > PC helper > Setup first.') : 'Setup failed: ' + (d.error || '?'), 8000);
     setTimeout(rwRefresh, 20000);
   }, null, '/' + token);
 }
 
 function rwStopPc(btn) {
-  if (!confirm('Stop the results check on this PC?')) return;
-  rwApi('pc', 'DELETE').catch(() => {});   // unlinks the account's PC whichever PC this is
-  return ehisRequest('watch', btn, 'Stop on this PC', (d) => showToast(d.ok ? 'Stopped on ' + d.pc + '.' : 'Could not stop: ' + (d.error || '?'), 6000), null, '/off');
+  if (!confirm('Stop the results check on this PC?\n\nYour other PC (main or backup), if you set one up, goes on. To stop both: Account > Stop tracker.')) return;
+  return ehisRequest('watch', btn, 'Stop on this PC', (d) => {
+    if (d.ok) rwApi('pc', 'DELETE', { pc: d.pc }).then(rwRefresh, () => {});   // this PC's link only; its task is already gone
+    showToast(d.ok ? 'Stopped on ' + d.pc + '.' : 'Could not stop: ' + (d.error || '?'), 6000);
+  }, null, '/off');
 }
 
 // The tracker's state on the main screen (My patients bar; the patient strip on a phone), so a stopped
