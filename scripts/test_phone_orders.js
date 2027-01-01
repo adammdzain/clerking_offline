@@ -105,8 +105,11 @@ function passkey() {
     for (const [bad, why] of [[[], 'no drug'], [Array(11).fill(D), '11 drugs'], ['x', 'not a list'], [[null], 'null'], [[{ ...D, drug: 'Morphine' }], 'a drug that is not on the list'], [[{ ...D, dose: '0 MG' }], 'dose 0'], [[{ ...D, dose: '1000' }], 'no unit'],
       [[{ ...D, dose: '1,5 G' }], 'comma'], [[{ ...D, dose: '1 MG" -x' }], 'quote'], [[{ ...D, freq: '' }], 'no frequency'], [[{ ...D, freq: 'Q;D' }], 'bad frequency'], [[{ ...D, days: '0' }], 'no days'], [[{ ...D, days: '100' }], '100 days'], [[D, { ...D, days: '' }], 'second line']])
       assert.strictEqual((await tto(bad)).status, 400, why);
+    const pw = await tto([{ ...D, how: '15 mg/kg x 11.3 kg' + 'x'.repeat(300) }], { weight: ' 11.3 ' }); assert.deepStrictEqual([pw.order.weight, pw.order.drugs[0].how.length], ['11.3', 160], 'weight and sum are kept for the confirm screen and the PC');
     const p = await tto([{ ...D, dose: '7.5 mL' }, { drug: 'Calamine Lotion BPC', dose: '1 APP', freq: 'BD', days: 7, nm: true, extra: 'x' }]);
     assert.deepStrictEqual(p.order.drugs, [{ drug: 'Paracetamol 500mg Tab', dose: '7.5 mL', freq: 'QID', days: '3', nm: false }, { drug: 'Calamine Lotion BPC', dose: '1 APP', freq: 'BD', days: '7', nm: true }]);
+    assert.strictEqual('weight' in p.order || 'how' in p.order.drugs[0], false, 'no weight given: nothing about it');
+    for (const w of ['0', '201', '3200', '11,3', "1';x", 'abc']) assert.strictEqual((await tto(undefined, { weight: w })).status, 400, 'not a weight: ' + w);
     assert.deepStrictEqual([p.order.ld, p.order.outAt, p.order.tests], ['LD00000033', '31/12/2026 10:00', undefined]);
     assert.strictEqual((await call('p1', 'confirm', { id: p.id, ...k2.sign(p.challenge) })).status, 403); assert.strictEqual((await call(1, 'next?pc=PC1')).job, null, 'TTO not confirmed: the PC never sees it');
     assert.strictEqual((await call('p1', 'confirm', { id: p.id, ...k.sign(p.challenge) })).status, 200); assert.strictEqual((await prep()).status, 409, 'bloods wait for the TTO');

@@ -6,7 +6,8 @@
 //   POST /api/orders/key-save { id, credentialId, publicKey, clientDataJSON, authenticatorData }
 //   POST /api/orders/list { }          -> { id }   ask the PC for the ED list, its sets and tests
 //   GET  /api/orders/job?id=           -> { status, result }
-//   POST /api/orders/prepare { listId, enc, tests | drugs: [{ drug, dose, freq, days, nm }] } -> { id, challenge, credentialId, order }
+//   POST /api/orders/prepare { listId, enc, tests | drugs: [{ drug, dose, freq, days, nm, how }], weight } -> { id, challenge, credentialId, order }
+//                                         weight (kg, TTO): the PC fills it in only when eHIS has none; how = the sum behind the dose, shown only
 //                                         nm = marked "not by mouth"; the PC releases nothing when eHIS's route does not agree
 //   POST /api/orders/confirm { id, credentialId, clientDataJSON, authenticatorData, signature }
 // The linked PC (Authorization: Bearer token):
@@ -123,8 +124,9 @@ export async function onRequest({ request, env, params }) {
     const tests = Array.isArray(b.tests) ? [...new Set(b.tests)] : [];
     if (!p || !/^LD\d{8}$/.test(p.id)) return json({ error: 'This patient cannot be ordered for from the phone. Use the PC.' }, 400);
     const text = (v) => String(v === undefined ? '' : v).trim();
-    const drugs = tto && Array.isArray(b.drugs) ? b.drugs.map(d => { d = Object(d); return { drug: text(d.drug), dose: text(d.dose), freq: text(d.freq).toUpperCase(), days: text(d.days), nm: d.nm === true }; }) : [];
+    const drugs = tto && Array.isArray(b.drugs) ? b.drugs.map(d => { d = Object(d); return { drug: text(d.drug), dose: text(d.dose), freq: text(d.freq).toUpperCase(), days: text(d.days), nm: d.nm === true, ...(text(d.how) ? { how: text(d.how).slice(0, 160) } : {}) }; }) : [], weight = tto ? text(b.weight) : '';
     if (tto) {
+      if (weight && !(/^\d{1,3}(\.\d{1,2})?$/.test(weight) && +weight >= 1 && +weight <= 200)) return json({ error: 'The weight must be in kg, 1 to 200.' }, 400);
       if (!drugs.length || drugs.length > 10) return json({ error: 'Choose 1 to 10 drugs.' }, 400);
       // same rules as ParseLine in pc-helper/ehis-tto-tab.ps1
       for (const d of drugs) {
@@ -135,7 +137,7 @@ export async function onRequest({ request, env, params }) {
     } else if (!tests.length || tests.length > 60 || tests.some(t => !(list.tests || []).includes(t))) return json({ error: 'Choose at least one test from the list.' }, 400);
     if (await busy()) return json({ error: 'Your last order is still running. Wait for its answer.' }, 409);
     await env.DB.prepare("DELETE FROM phone_jobs WHERE user_id = ? AND kind = 'order' AND status = 'confirm'").bind(s.userId).run();
-    const order = { enc: p.enc, ld: p.id, name: p.name, age: p.age, sex: p.sex, at: p.at, by: list.by, ...(tto ? { outAt: p.outAt || '', drugs } : { tests }) }, challenge = randomToken();
+    const order = { enc: p.enc, ld: p.id, name: p.name, age: p.age, sex: p.sex, at: p.at, by: list.by, ...(tto ? { outAt: p.outAt || '', ...(weight ? { weight } : {}), drugs } : { tests }) }, challenge = randomToken();
     return json({ id: await add('order', 'confirm', order, challenge), challenge, credentialId: key.cred_id, order });
   }
   if (route === 'confirm') {

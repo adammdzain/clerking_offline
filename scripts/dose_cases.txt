@@ -1,0 +1,36 @@
+# The TTO dose calculator: same answers on the phone (test_dose_calc.js) and the PC (pc-helper/tests/dose.ps1).
+# drug ; choice ; kg ; age ; dose ; other ; capped.  Worked out by hand. none = no calculator, AGE = dosed by age, PICK = choose first
+Paracetamol 120mg/5mL Syrup (120mL) ; ; 11.3 ; 1Y8M ; 168 MG ; 7 mL ;
+Paracetamol 120mg/5ml Syrup ; ; 4 ; 2M ; 60 MG ; 2.5 mL ;
+Paracetamol 120mg/5mL Syrup (120mL) ; ; 70 ; 15Y ; 996 MG ; 41.5 mL ; capped
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; ; 14 ; 3Y5M ; PICK ; ;
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; Standard ; 14 ; 3Y5M ; 212.5 MG ; 8.5 mL ;
+amoxycillin 250mg/5ml susp ; Standard ; 14 ; 3Y5M ; 210 MG ; 4.2 mL ;
+amoxycillin 250mg/5ml susp ; High ; 14 ; 3Y5M ; 625 MG ; 12.5 mL ;
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; High ; 14 ; 3Y5M ; 625 MG ; 25 mL ;
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; High ; 30 ; 9Y ; 1000 MG ; 40 mL ; capped
+Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 10 ; 1Y ; 5.5 ML ; 220 mg ;
+Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 50 ; 12Y ; 21.5 ML ; 860 mg ; capped
+Cephalexin 125mg/5ml Syrup ; ; 14 ; 3Y5M ; 350 MG ; 14 mL ;
+Cefuroxime Axetil 125mg/5ml Susp ; ; 14 ; 3Y5M ; 212.5 MG ; 8.5 mL ;
+Erythromycin 200mg/5ml Susp ; ; 14 ; 3Y5M ; 280 MG ; 7 mL ;
+Prednisolone 2.5mg/5ml Syrup ; ; 14 ; 3Y5M ; 14 MG ; 28 mL ;
+Prednisolone 2.5mg/5ml Syrup ; ; 12 ; 1Y11M ; 10 MG ; 20 mL ; capped
+Prednisolone 2.5mg/5ml Syrup ; ; 25 ; 5Y11M ; 20 MG ; 40 mL ; capped
+Prednisolone 2.5mg/5ml Syrup ; ; 45 ; 6Y ; 40 MG ; 80 mL ; capped
+Prednisolone 2.5mg/5ml Syrup ; ; 14 ; ; 10 MG ; 20 mL ; capped
+Prednisolone 3 mg/5 ml Syrup ; ; 5.7 ; 4M ; 5.7 MG ; 9.5 mL ;
+Prednisolone 5mg/ml ; ; 14 ; 3Y5M ; 14 MG ; 2.8 mL ;
+Chlorpheniramine Maleate 2mg/5ml Syrup (60ml) ; ; 14 ; 3Y5M ; AGE ; ;
+Bromhexine elixir 4mg/5ml 60ml ; ; 14 ; 3Y5M ; AGE ; ;
+Diphenhydramine HCl 7mg/5mL Expectorant (Paediatric) ; ; 14 ; 3Y5M ; AGE ; ;
+Ampicillin + Sulbactam 250mg/5ml Susp (Sultamicillin Susp) ; 25 ; 14 ; 3Y5M ; 350 MG ; 7 mL ;
+Lactulose 3.35g/5ml Liquid 100ml ; ; 14 ; 3Y5M ; none ; ;
+Paracetamol 500mg Tab ; ; 14 ; 3Y5M ; none ; ;
+Prednisolone 5mg Tab ; ; 14 ; 3Y5M ; none ; ;
+Amoxycillin 250mg Cap ; ; 14 ; 3Y5M ; none ; ;
+Amoxycillin + Clavulanic Acid 625mg tab ; ; 14 ; 3Y5M ; none ; ;
+Haloperidol 5mg/ml Inj ; ; 14 ; 3Y5M ; none ; ;
+Salbutamol 100 mcg/dose Inhalation(Evohaler) ; ; 14 ; 3Y5M ; none ; ;
+Nystatin 500-000 units/5ml Susp ; ; 14 ; 3Y5M ; none ; ;
+Methyl Salicylate 25% Ointment (30g) ; ; 14 ; 3Y5M ; none ; ;

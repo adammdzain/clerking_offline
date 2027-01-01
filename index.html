@@ -2879,11 +2879,16 @@
     .po-tick { display:flex; gap:10px; align-items:center; min-height:44px; font-size:15px; }
     .po-tick input { width:20px; height:20px; flex:none; margin:0; }
     .po-test { display:flex; gap:8px; align-items:center; justify-content:space-between; min-height:44px; border-top:1px solid var(--border); font-size:15px; overflow-wrap:anywhere; }
+    .po-test button { flex:none; }
     .po-out { background:#111; color:#fff; }
     .po-drug { padding-bottom:8px; }
     .po-dose { display:grid; grid-template-columns:1.3fr 1fr .7fr; gap:8px; }
     .po-dose label { font-size:12px; min-width:0; }
     .po-dose input, .po-dose select { display:block; width:100%; min-width:0; min-height:44px; margin:2px 0 0; font-size:16px; }
+    .po-by { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin-top:8px; }
+    .po-by button { min-height:44px; } html[data-theme] body .po-by button[aria-pressed="true"] { background:var(--accent) !important; color:var(--accent-ink) !important; border-color:var(--accent) !important; }
+    .po-by label { font-size:12px; } .po-by input { display:block; width:96px; min-height:44px; margin:2px 0 0; font-size:16px; }
+    .po-note { margin:6px 0 0; font-size:13px; line-height:1.4; } .po-note:empty { display:none; } .po-warn { color:var(--danger, #dc2626); }
     #phoneOrdersModal [hidden] { display:none !important; }
     #phoneOrdersModal .po-big { min-height:48px; font-size:15px; }
     .rw-item { margin-bottom:8px; border:1px solid var(--border); border-radius:10px; }
@@ -6161,6 +6166,10 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
         </div>
         <div id="poTto" hidden>
           <p id="poTtoWho" style="font-size:16px; font-weight:700; margin:0 0 10px;"></p>
+          <div class="form-card" id="poKgBox"><label for="poKg" style="font-size:15px; font-weight:600;">Child's weight (kg)</label>
+            <input type="text" id="poKg" inputmode="decimal" autocomplete="off" placeholder="11.3" aria-describedby="poKgHint poKgNote" style="width:120px; min-height:44px; margin:4px 0 0; font-size:16px; display:block;" data-on-input="poWeight" data-args='[{"thisValue": true}]'>
+            <p id="poKgHint" class="po-note">Fills the dose of syrups. Leave blank to keep the doses of the sets.</p>
+            <p id="poKgNote" class="po-note po-warn" role="alert"></p></div>
           <div class="form-card"><div class="form-card-title"><span>Drugs to send</span></div><div id="poDrugList"></div>
             <input type="search" id="poDrugAdd" aria-label="Add a drug" placeholder="Add a drug: type part of its name" autocomplete="off" style="width:100%; min-height:44px; margin:8px 0; font-size:16px;" data-on-input="poDrugFind" data-args='[{"thisValue": true}]'>
             <div id="poDrugAddList"></div></div>

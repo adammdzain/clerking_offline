@@ -25,6 +25,7 @@ sometimes from different copies of this repo. Follow these steps so no one undoe
    - `node scripts/test_notes.js`
    - `node scripts/test_consent.js`
    - `node scripts/test_ra301.js`
+   - `node scripts/test_dose_calc.js` (TTO doses by weight; `scripts/dose_cases.txt` also runs on the PC side)
    - `node scripts/test_auth.js`, `node scripts/test_patients.js`, `node scripts/test_results_watch.js` (accounts, My patients, Results tracker; need Node 22+ for node:sqlite)
 2. If the PC helper version changes, keep `EHIS_HELPER_VERSION` in `assets/js/20-pc-helper.js`
    equal to `$HelperVersion` in `pc-helper/ehis-to-eddoc.ps1` (the build checks this).
