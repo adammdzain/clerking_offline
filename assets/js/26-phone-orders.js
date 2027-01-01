@@ -175,12 +175,13 @@ function dcMax(text, months) {
   for (const p of String(text || '').split(',')) { const [y, mg] = p.split('='); if (mg === undefined) return +y || 0; if (months === null || months < y * 12) return +mg; }   // age not read: the lowest
   return 0;
 }
+// the exact dose goes out (the doctor's choice); the mL beside it is a guide. A dose sent in mL is 0.1 mL steps, never over its maximum
 function dcDose(kg, mgkg, per, max, unit) {
-  const want = kg * mgkg, capped = max > 0 && want > max, ml = (capped ? max : want) / per, step = ml < 5 ? 10 : 2;
-  let vol = Math.floor(ml * step + (capped ? 0 : 0.5) + 1e-9) / step;   // a capped dose is never rounded up over its maximum
-  if (max > 0 && vol * per > max + 1e-9) vol = Math.floor(max / per * step + 1e-9) / step;
-  const mg = +(vol * per).toFixed(2);
-  return vol > 0 ? { dose: unit === 'ML' ? vol + ' ML' : mg + ' MG', other: unit === 'ML' ? mg + ' mg' : vol + ' mL', capped } : null;
+  const want = Math.floor(kg * mgkg * 100 + 0.5 + 1e-6) / 100, capped = max > 0 && want > max, mg = capped ? max : want, step = mg / per < 1 ? 100 : 10;
+  let vol = Math.floor(mg / per * step + 0.5 + 1e-9) / step;
+  if (unit === 'ML' && max > 0 && vol * per > max + 1e-9) vol = Math.floor(max / per * step + 1e-9) / step;
+  const about = Math.abs(vol * per - mg) > 0.001 ? 'about ' : '';
+  return vol > 0 ? { dose: unit === 'ML' ? vol + ' ML' : mg + ' MG', other: unit === 'ML' ? mg + ' mg' : about + vol + ' mL', capped, want } : null;
 }
 // far from the expected weight for the age (usual formulas: 0.5 x months + 4, 2 x years + 8, 3 x years + 7)
 function dcOdd(kg, months) {
@@ -204,7 +205,7 @@ function poCalc(d) {
     d.warn = d.st === 'hand' ? '' : c.rows.length > 1 && !row ? 'Tap ' + c.rows.map(x => x[1]).join(' or ') + '.' : c.rows.length || d.dose === '' ? 'Type the mg/kg per dose.' : 'Not calculated: not in the dose table. Type the mg/kg per dose to calculate it.';
     return;
   }
-  const how = `${k} mg/kg x ${kg} kg = ${r.dose} (${r.other})${r.capped ? ', CAPPED at the maximum' : ''}`;
+  const how = `${k} mg/kg x ${kg} kg = ${r.capped ? r.want + ' MG, CAPPED at the maximum: ' : ''}${r.dose} (${r.other})`;
   if (d.st === 'hand') { d.note = `Typed by you. By weight: ${how}.`; return; }
   if (d.st !== 'calc' && row) d.freq = row[3];
   d.dose = r.dose; d.st = 'calc'; d.how = how;

@@ -1,18 +1,19 @@
 # The TTO dose calculator: same answers on the phone (test_dose_calc.js) and the PC (pc-helper/tests/dose.ps1).
 # drug ; choice ; kg ; age ; dose ; other ; capped.  Worked out by hand. none = no calculator, AGE = dosed by age, PICK = choose first
-Paracetamol 120mg/5mL Syrup (120mL) ; ; 11.3 ; 1Y8M ; 168 MG ; 7 mL ;
+Paracetamol 120mg/5mL Syrup (120mL) ; ; 11.3 ; 1Y8M ; 169.5 MG ; about 7.1 mL ;
+Paracetamol 120mg/5mL Syrup (120mL) ; ; 15 ; 3Y ; 225 MG ; about 9.4 mL ;
 Paracetamol 120mg/5ml Syrup ; ; 4 ; 2M ; 60 MG ; 2.5 mL ;
-Paracetamol 120mg/5mL Syrup (120mL) ; ; 70 ; 15Y ; 996 MG ; 41.5 mL ; capped
+Paracetamol 120mg/5mL Syrup (120mL) ; ; 70 ; 15Y ; 1000 MG ; about 41.7 mL ; capped
 AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; ; 14 ; 3Y5M ; PICK ; ;
-AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; Standard ; 14 ; 3Y5M ; 212.5 MG ; 8.5 mL ;
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; Standard ; 14 ; 3Y5M ; 210 MG ; 8.4 mL ;
 amoxycillin 250mg/5ml susp ; Standard ; 14 ; 3Y5M ; 210 MG ; 4.2 mL ;
-amoxycillin 250mg/5ml susp ; High ; 14 ; 3Y5M ; 625 MG ; 12.5 mL ;
-AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; High ; 14 ; 3Y5M ; 625 MG ; 25 mL ;
+amoxycillin 250mg/5ml susp ; High ; 14 ; 3Y5M ; 630 MG ; 12.6 mL ;
+AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; High ; 14 ; 3Y5M ; 630 MG ; 25.2 mL ;
 AMOXICILLIN TRIHYDRATE 125MG/5ML SYRUP (60ML) ; High ; 30 ; 9Y ; 1000 MG ; 40 mL ; capped
-Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 10 ; 1Y ; 5.5 ML ; 220 mg ;
-Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 50 ; 12Y ; 21.5 ML ; 860 mg ; capped
+Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 10 ; 1Y ; 5.6 ML ; 225 mg ;
+Amoxycillin + Clavulanic Acid 228mg/5ml Syrup ; ; 50 ; 12Y ; 21.8 ML ; 875 mg ; capped
 Cephalexin 125mg/5ml Syrup ; ; 14 ; 3Y5M ; 350 MG ; 14 mL ;
-Cefuroxime Axetil 125mg/5ml Susp ; ; 14 ; 3Y5M ; 212.5 MG ; 8.5 mL ;
+Cefuroxime Axetil 125mg/5ml Susp ; ; 14 ; 3Y5M ; 210 MG ; 8.4 mL ;
 Erythromycin 200mg/5ml Susp ; ; 14 ; 3Y5M ; 280 MG ; 7 mL ;
 Prednisolone 2.5mg/5ml Syrup ; ; 14 ; 3Y5M ; 14 MG ; 28 mL ;
 Prednisolone 2.5mg/5ml Syrup ; ; 12 ; 1Y11M ; 10 MG ; 20 mL ; capped
