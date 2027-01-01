@@ -2,6 +2,7 @@
    SERIAL CHART FOR ROUTINE INVESTIGATIONS (BOR.HDU.SEJ/09)
    Results come from eHIS ("Events in 24 Hrs" of the newest chart) through the
    work PC's helper (eddoc-ehis://labs/<nonce> -> clipboard "EHIS-LABS:{json}"),
+   (on a phone: from the Results tracker, getSerialFromTracker),
    are kept per patient (RN) on this device for 72 hours after the last change, and
    are stamped onto the blank A4 form (11 result columns per page).
    ======================================================= */
@@ -75,6 +76,7 @@ function serialTimeText(at) { return (at || '').slice(11, 16); }
 // Rows are the page's table cells: ["06:31"] time, ["Haematology"] / ["FBC"] headings, ["", label, value] results.
 // Times carry no date: a time later than the PC's clock ("now") is from yesterday. The PC clock can run
 // a few minutes behind eHIS (seen: 1 min), so up to 15 min ahead still counts as today.
+// The Results tracker's rows (trackerLabs) carry the date: ["2026-11-25 06:31"].
 function parseSerialRows(rows, now) {
   const nowD = serialParse(now) || new Date();
   const parts = new Map();
@@ -91,7 +93,8 @@ function parseSerialRows(rows, now) {
         const d = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), +t[1], +t[2]);
         if (d - nowD > 15 * 60 * 1000) d.setDate(d.getDate() - 1);
         at = serialStamp(d); panel = '';
-      } else panel = filled[0];
+      } else if (/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(filled[0])) { at = filled[0].replace(' ', 'T'); panel = ''; }
+      else panel = filled[0];
       continue;
     }
     if (cells.length < 3 || !at) continue;
@@ -192,6 +195,25 @@ function parseGemGases(gas, rn, acc) {
     results.push({ at: g.at, key: 'BGTIME', value: serialTimeText(g.at) + (/arterial/i.test(g.src || '') ? ' ABG' : ''), draw }, ...vals);
   }
   return { results, count, who: [...who] };
+}
+
+// ---- Results tracker (21-results-watch.js) -> the same rows and gases as the helper's "labs" answer ----
+// ev = [["yyyy-MM-dd HH:mm", panel, [[test, value], ...]], ...]; stateAt = the PC's clock at that check.
+// The PC dates a result more than 5 min ahead of its own clock as yesterday (ehis-watch.ps1, Summary), so one that
+// looks almost 24 h old can be new: it goes to `unsure`, not onto the chart. Gases carry their own date.
+const SERIAL_TRACKER_GAS = { pH: 'PH', pCO2: 'PCO2', pO2: 'PO2', HCO3: 'HCO3-(C)', Glucose: 'GLU', Lactate: 'LAC' };
+function trackerLabs(ev, stateAt) {
+  const pcNow = serialParse(String(stateAt || '').slice(0, 16)), rows = [], gas = [], unsure = [];
+  for (const [when, panel, tests] of ev || []) {
+    const at = String(when).replace(' ', 'T'), who = (tests || []).find(t => t[0] === 'GEMweb patient');
+    if (who) {
+      const v = {};
+      for (const [name, value] of tests) if (SERIAL_TRACKER_GAS[name]) v[SERIAL_TRACKER_GAS[name]] = serialValue(value);
+      gas.push({ at, src: panel === 'ABG' ? 'ARTERIAL' : panel, pid: who[1], name: '', v });
+    } else if (pcNow && pcNow - serialParse(at) >= (23 * 60 + 45) * 60 * 1000) unsure.push(`${at.slice(11)} ${panel}`);
+    else rows.push([when], [panel], ...(tests || []).map(([name, value]) => ['', name, value]));
+  }
+  return { rows, gas, unsure };
 }
 
 // ---- Baseline: eHIS Flow Sheet (helper "base" mode, eddoc-ehis://base/<nonce>/<RN>) ----
@@ -367,6 +389,10 @@ function renderSerialForm() {
   document.getElementById('serialEmpty').style.display = cols.length || hasBase ? 'none' : '';
   const pages = Math.max(1, Math.ceil(cols.length / serialPerPage(base)));
   document.getElementById('serialCount').textContent = `${cols.length} column${cols.length === 1 ? '' : 's'} \u2022 ${pages} page${pages === 1 ? '' : 's'}`;
+  const asOf = document.getElementById('serialAsOf');
+  asOf.hidden = !s.asOf;
+  asOf.textContent = s.asOf ? s.asOf.text : '';
+  asOf.style.color = s.asOf && s.asOf.old ? 'var(--danger, #dc2626)' : 'var(--muted)';
   const others = s.others || [];
   const box = document.getElementById('serialOthers');
   box.style.display = others.length ? '' : 'none';
@@ -453,7 +479,43 @@ function clearSerialPatient() {
 }
 
 function getSerialLabs() {
+  if (!/Windows/.test(navigator.userAgent)) return getSerialFromTracker();   // no PC helper (same rule as Get from eHIS)
   return ehisRequest('labs', document.getElementById('btnSerialLabs'), 'Get Ix from eHIS/Gemweb', applyEhisLabs);
+}
+
+// On a phone: the chart's patient from the account's Results tracker (eHIS and GEMweb, last 24 h, read by the
+// linked work PC every 5 min). Same rows, columns and "already on the chart" rule as on a work PC.
+async function getSerialFromTracker() {
+  const ldOf = (rn) => mpLd({ fields: { values: { patientHospitalID: rn } } });
+  const chartLd = () => ldOf(serialState && serialState.rn);
+  const ld = chartLd();
+  if (!ld) { showToast('Type the patient\'s RN (e.g. LD12345678) in Patient Demographic first.', 5000); return; }
+  if (!rwSignedIn()) { showToast('Sign in first (Account): on a phone, results come from your results-tracker PC.', 6000); return; }
+  let st;
+  try { st = await rwApi('state'); } catch (err) { showToast('Could not load the results: ' + err.message, 6000); return; }
+  if (chartLd() !== ld) return;   // another patient's chart was opened meanwhile
+  if (!st) { showToast('No results-tracker PC is linked to this account (eHIS > Results tracker).', 7000); return; }
+  rwState = st; rwRender();
+  const item = st.items && st.items[ld];
+  const at = String(st.at || ''), time = `${serialDateText(at.slice(0, 16)).slice(0, 5)} ${serialTimeText(at)}`;
+  if (!item || item.err) {
+    showToast(st.err || (item && item.err) ? `Nothing added: the tracker PC could not read ${ld} (${st.err || item.err}).`
+      : `Nothing added: the tracker PC has not read ${ld} yet${at ? ` (last check ${time})` : ''}. With this RN in Patient Demographic it does so on its next check, within 5 min; then press again.`, 9000);
+    return;
+  }
+  // the name typed on this page for this RN must be eHIS's, as in the Results tracker
+  const page = (id) => document.getElementById(id)?.value.trim() || '';
+  const bad = rwNameCheck(item, (ldOf(page('patientHospitalID')) === ld && page('patientName')) || serialState.name);
+  if (bad) { showToast('Nothing added: ' + bad + '.', 9000); return; }
+  const old = !st.linked || !(Date.now() - new Date(at).getTime() <= RW_STALE_MIN * 60000);
+  const { rows, gas, unsure } = trackerLabs(item.ev, at);
+  const notes = [`Results as of ${time} (${st.pc || 'tracker PC'}), last 24 h.`];
+  if (old) notes.push('The PC has stopped checking: newer results are missing.');
+  if (st.gasErr) notes.push('Blood gases could not be read.');
+  if (unsure.length) notes.push(`Not added, could be from today or yesterday: ${unsure.join(', ')}. Check in eHIS, or press again in 15 min.`);
+  serialState.rn = ld;   // "LD 00123456" as typed is the same chart
+  applyEhisLabs({ ...item.demo, name: item.name, hospitalId: ld, rows, gas, acc: gas.map(g => g.pid),   // acc: the PC already matched these gases to the RN
+    asOf: { text: notes.join(' '), old: old || !!st.gasErr || unsure.length > 0 } });
 }
 
 function serialHasBase(base) { return Object.values(base || {}).some(b => b && (b.v || b.d)); }
@@ -498,6 +560,7 @@ function applyEhisLabs(d) {
     serialState = loadSerialChart(rn) || newSerialState(rn);
   }
   serialState.rn = rn;
+  serialState.asOf = d.asOf || null;   // from the tracker: how old the results are (a work PC reads eHIS live)
   serialState.name = d.name || serialState.name;
   serialState.ic = d.nric || d.altId || serialState.ic;
   const { results, others } = parseSerialRows(d.rows, d.now);
@@ -509,7 +572,8 @@ function applyEhisLabs(d) {
   renderSerialForm();
   refreshSerialPreview();
   // the GEMweb name is shown so a wrong-patient match (same digits) is easy to spot
-  const gasNote = d.gasError ? ` Blood gas: ${d.gasError}`
+  const gasNote = d.asOf ? (gas.count ? ` Blood gas: ${gas.count} (${gas.who.join('; ')}).` : '') + ' ' + d.asOf.text
+    : d.gasError ? ` Blood gas: ${d.gasError}`
     : gas.count ? ` Blood gas: ${gas.count} from GEMweb (${gas.who.join('; ')}).`
       : Array.isArray(d.gas) ? ' No blood gas on GEMweb for this RN in the last 72 hours.' : '';
   showToast((results.length || others.length || gas.count
@@ -527,6 +591,10 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal.classList.contains('active') && !isTypingInField()) closeSerialModal();
   });
+  if (!/Windows/.test(navigator.userAgent)) {
+    document.getElementById('btnSerialBase').hidden = true;   // needs the PC helper
+    document.getElementById('serialEmpty').textContent = 'No results yet. Press Get Ix from eHIS/Gemweb: on a phone they come from your Results tracker (last 24 h). Anything else can be typed in after Add column.';
+  }
   const grid = document.getElementById('serialGrid');
   grid.addEventListener('input', onSerialGridInput);
   grid.addEventListener('click', (e) => {

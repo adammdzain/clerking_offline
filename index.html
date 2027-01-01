@@ -3614,6 +3614,7 @@
     .serial-grid .serial-rowhead b { color: var(--accent); font-size: 11px; margin-right: 4px; }
     .serial-grid tr.serial-group th, .serial-grid tr.serial-group td { border-top: 2px solid var(--border); }
     .serial-grid input { width: 78px; border: 0; background: transparent; color: var(--text); font: inherit; padding: 3px 5px; text-align: center; }
+    @media (max-width: 900px) { .serial-grid input { width: 112px; } }   /* phone inputs use a bigger font: the full date must show */
     .serial-grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
     .serial-grid thead th { vertical-align: top; }
     .serial-grid thead input { display: block; font-weight: 600; }
@@ -5952,6 +5953,7 @@ l-22 -34 -7 35 c-5 19 -4 49 1 65 4 17 10 49 13 73 6 52 -14 58 -34 10 -7 -18
               <span>Results</span>
               <span id="serialCount" style="font-size:11px; text-transform:none; color:var(--muted)"></span>
             </div>
+            <p id="serialAsOf" role="status" style="margin:0 0 6px; font-size:12.5px;" hidden></p>
             <p id="serialEmpty" style="margin:0; font-size:12.5px; color:var(--muted)">No results yet. Open the patient's chart in eHIS, then press Get Ix from eHIS/Gemweb (labs from eHIS, blood gases from Gemweb). Anything else can be typed in after Add column.</p>
             <div class="serial-grid-wrap"><table id="serialGrid" class="serial-grid"></table></div>
             <details id="serialOthers" style="display:none; font-size:12px;">

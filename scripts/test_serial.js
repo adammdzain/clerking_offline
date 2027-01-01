@@ -2,8 +2,8 @@
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const ctx = { console, document: { addEventListener() {} }, localStorage: {}, Date, Map, Set, JSON, Math, String, Array, Object };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/../assets/js/19-form-serial.js', 'utf8') + '\nthis.T={parseSerialRows,mergeSerialResults,serialValue,parseGemGases,pickSerialBaselines,serialOutOfRange};', ctx);
-const { parseSerialRows, mergeSerialResults, serialValue, parseGemGases, pickSerialBaselines, serialOutOfRange } = ctx.T;
+vm.runInContext(fs.readFileSync(__dirname + '/../assets/js/19-form-serial.js', 'utf8') + '\nthis.T={parseSerialRows,mergeSerialResults,serialValue,parseGemGases,pickSerialBaselines,serialOutOfRange,trackerLabs};', ctx);
+const { parseSerialRows, mergeSerialResults, serialValue, parseGemGases, pickSerialBaselines, serialOutOfRange, trackerLabs } = ctx.T;
 
 assert.strictEqual(serialValue('12.06 X10^9/L (4~10) Abnormal'), '12.06');
 assert.strictEqual(serialValue('> 90 (~)'), '>90');
@@ -125,6 +125,35 @@ mergeSerialResults(c2, g2.results);
 assert.strictEqual(c2.length, 2);
 assert.ok(!c2[0].cells.LAC, 'LAC not split into the 06:10 column');
 assert.strictEqual([c2[1].cells.BGPH, c2[1].cells.LAC].join(), '7.30,3.1');
+
+// ---- Results tracker (phone): same chart as the work PC's answer for the same results ----
+const tEv = [
+  ['2026-11-24 23:40', 'FBC', [['HB concentrate', '11.0 g/dL (12~15)']]],
+  ['2026-11-25 04:39', 'FBC', [['White Cell Coun', '12.06 X10^9/L (4~10) Abnormal'], ['HB concentrate', '14.5 g/dL (12~15)']]],
+  ['2026-11-25 05:31', 'LFT', [['Albumin', '37 g/l (35~50)']]],
+  ['2026-11-25 05:26', 'LFT', [['Globulin', '36 g/l (20~35) Abnormal']]],
+  ['2026-11-25 05:43', 'Urine FEME', [['Blood', 'Trace']]],
+  ['2026-11-25 06:31', 'Chemical Path', [['VBGC', 'Result Text:']]],
+  ['2026-11-25 06:10', 'VBG', [['GEMweb patient', '999 1012345678 ALI'], ['pH', '7.21 (low) Abnormal'], ['HCO3', '24.3 mmol/L'], ['Lactate', '4.2 mmol/L (critical high) Abnormal'], ['Na', '140 mmol/L']]]
+];
+const tl = trackerLabs(tEv, '2026-11-25T07:00:12+08:00');
+const tr = parseSerialRows(tl.rows), tg = parseGemGases(tl.gas, 'LD00123456', tl.gas.map(x => x.pid));
+assert.strictEqual(tr.results.map(r => r.at.slice(5) + ' ' + r.key + ' ' + r.value).sort().join(';'),
+  '11-24T23:40 HB 11.0;11-25T04:39 HB 14.5;11-25T04:39 TWC 12.06;11-25T05:26 ALBGLO 37/36;11-25T05:43 UERY Trace');
+assert.strictEqual(tg.results.map(r => r.key + ' ' + r.value).join(';'), 'BGTIME 06:10;BGPH 7.21;HCO3 24.3;LAC 4.2', 'lab Na is not taken from the gas');
+assert.strictEqual(tg.who.join(), '999 1012345678 ALI', "the gas's own ID and name are shown");
+// pressed on the phone after the PC: nothing twice
+const pcCols = [];
+mergeSerialResults(pcCols, parseSerialRows([['23:40'], ['FBC'], R('HB concentrate', '11.0 g/dL'), ['04:39'], ['FBC'], R('White Cell Coun', '12.06 X'), R('HB concentrate', '14.5 g/dL')], '2026-11-25T05:00').results
+  .concat(parseGemGases([{ at: '2026-11-25T06:10', src: 'VENOUS', pid: '123456', v: { PH: '7.21', 'HCO3-(C)': '24.3', LAC: '4.2' } }], 'LD00123456').results));
+m = mergeSerialResults(pcCols, tr.results.concat(tg.results));
+assert.strictEqual([m.added, m.skipped].join(), '2,7', 'only ALB/GLO and urine are new');
+// PC clock 10 min behind: the tracker dated a 07:10 result as yesterday -> held back; 23 h 40 min old is kept; a gas has its own date
+const late = trackerLabs([['2026-11-24 07:10', 'RP', [['K+', '6.9 mmol/l']]], ['2026-11-24 07:20', 'RP', [['K+', '4.0 mmol/l']]], ['2026-11-24 07:05', 'ABG', [['GEMweb patient', 'LD1'], ['pH', '7.4']]]], '2026-11-25T07:00:00+08:00');
+assert.strictEqual(late.unsure.join(), '07:10 RP');
+assert.strictEqual(parseSerialRows(late.rows).results.map(r => r.at).join(), '2026-11-24T07:20');
+assert.strictEqual(late.gas.length, 1);
+assert.strictEqual(trackerLabs(undefined, '').rows.length, 0);
 
 // ---- baseline (Flow Sheet cells: [at, code, name, value, visitAt, range]) ----
 assert.strictEqual(serialOutOfRange('27.00', '0 - 5'), true);
