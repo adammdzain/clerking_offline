@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ED Doc remote desktop</title>
+<p id="msg">Connecting...</p>
+<script>
+  // ?pc=<name>&t=<token> -> noVNC, with the relay path built from the same query.
+  const q = new URLSearchParams(location.search);
+  const pc = q.get('pc'), t = q.get('t');
+  if (!pc || !t) {
+    document.getElementById('msg').textContent =
+      'Open this page as /?pc=<pc>&t=<token>';
+  } else {
+    location.replace('vnc.html?autoconnect=true&resize=scale&reconnect=true&reconnect_delay=3000&path=' +
+      encodeURIComponent('ws?pc=' + pc + '&t=' + t));
+  }
+</script>

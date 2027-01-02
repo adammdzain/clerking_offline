@@ -1,0 +1,19 @@
+# Remote desktop relay Worker (eddoc-rd.adambaik39.workers.dev).
+# Deploy from this folder; secret RD_TOKEN via `wrangler secret put RD_TOKEN`.
+name = "eddoc-rd"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Serve /vnc.html and /core/*.js at their exact paths (the default drops .html).
+html_handling = "none"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
