@@ -50,3 +50,21 @@ Task (account `user`, runs at logon in the console session):
 Log: `C:\Users\user\rd\rd.log` (connect + error lines only).
 Installed on PC Red 2 (LHDC0401) 2 Jan 2027; the browser URL worked from the
 hospital LAN through Cloudflare.
+
+## SSH from outside
+
+A second copy of the same agent, in `C:\Users\user\rd-ssh\rd.exe` + `rd.txt`
+(`pc=red2-ssh`, `vnc=127.0.0.1:22`), task `RD relay ssh`. The same Worker/DO
+pipes the WebSocket to port 22; no Worker change.
+
+On the Mac, `tunnel/sshbridge.cjs` is the ProxyCommand. An `~/.ssh/config` entry
+makes it just `ssh red2`:
+
+    Host red2
+      HostName red2
+      User user
+      ProxyCommand node /Users/muhamadadam/Desktop/clerking_offline/tunnel/sshbridge.cjs red2-ssh
+      ServerAliveInterval 30
+
+Or: `ssh -o ProxyCommand="node tunnel/sshbridge.cjs red2-ssh" user@red2`.
+Verified 2 Jan 2027 (`hostname` = LHDC0401). Needs Node 22+ (global WebSocket).
