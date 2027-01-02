@@ -280,13 +280,14 @@ async function poReview() {
     const o = poPrep.order;   // what the server stored and the fingerprint will sign, not what this page thinks
     poEl('poOrder').innerHTML = `<p style="font-size:17px; margin:0 0 4px;"><b>${rwEsc(o.name)}</b></p><p style="margin:0 0 10px;">${rwEsc(o.age)} ${rwEsc(o.sex)} &middot; <b>${rwEsc(o.ld)}</b><br>Arrived ${rwEsc(o.at)}${o.outAt ? '<br><b>Checked out ' + rwEsc(o.outAt) + '</b>' : ''}${o.weight ? `<br>Weight <b>${rwEsc(o.weight)} kg</b> <b class="po-warn">${rwEsc(dcOdd(+o.weight, dcMonths(o.age)))}</b>` : ''}</p>
       <ul style="margin:0 0 10px; padding-left:20px;">${tto ? o.drugs.map(d => `<li style="margin-bottom:6px;"><b>${rwEsc(d.drug)}</b><br>${rwEsc(poDose(d))}${d.how ? '<br><span class="po-note">' + rwEsc(d.how) + '</span>' : ''}${d.nm ? '<br><b>NOT BY MOUTH</b>' : ''}</li>`).join('') : o.tests.map(t => `<li>${rwEsc(t)}</li>`).join('')}</ul>
-      <p style="margin:0;">${tto ? `Releases this to <b>Pharmacy</b> under the eHIS login <b>${rwEsc(o.by)}</b>, without printing. Any eHIS warning (allergy, duplicate, dose limit) stops it and nothing is released. The doses are not checked here.${o.weight ? ' If eHIS has no weight for this child, yours is filled in on its prescription screen.' : ''}</p>` : `Places the <b>URGENT</b> order, then records <b>Collection</b> and <b>Dispatch</b> (By Hand, now) under the eHIS login <b>${rwEsc(o.by)}</b>.</p>`}`;
-    poEl('poTaken').hidden = tto;
+      <p style="margin:0;">${tto ? `Releases this to <b>Pharmacy</b> under the eHIS login <b>${rwEsc(o.by)}</b>, without printing. Any eHIS warning (allergy, duplicate, dose limit) stops it and nothing is released. The doses are not checked here.${o.weight ? ' If eHIS has no weight for this child, yours is filled in on its prescription screen.' : ''}</p>` : `Places the <b>URGENT</b> order under the eHIS login <b>${rwEsc(o.by)}</b>${o.tests.some(poIsRad) ? '. X-ray/CT are ordered only (nothing to collect)' + (o.tests.some(t => /^CT /.test(t)) ? '; check radiology has agreed with any CT' : '') : ''}${o.tests.some(t => !poIsRad(t)) ? ', then records <b>Collection</b> and <b>Dispatch</b> (By Hand, now)' : ''}.</p>`}`;
+    poEl('poTaken').hidden = tto || !o.tests.some(t => !poIsRad(t));
     poShow('Confirm'); poSay('');
   } catch (err) { poSay(err.message, true); }
   finally { btn.disabled = !(tto ? poDrugs.length : poTests.size); }
 }
 
+const poIsRad = (t) => /^(X - Ray |CT )/.test(t);   // the eHIS "Radiology for ED" tests: no sample (same prefix rule as the helper's list)   // shortcut: name prefix, revisit if eHIS renames them
 async function poSend(btn) {
   const p = poPrep;
   if (!p) return;
